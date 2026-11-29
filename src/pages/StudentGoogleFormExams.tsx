@@ -141,7 +141,8 @@ export const StudentGoogleFormExams: React.FC<{
     return stop;
   }, [classLevel, examRoomId, retryCount]);
   
-  // Connect this student's record to teacher controls and listen for changes in real time.
+  // Connect participant controls with a read-first flow. Avoid redundant ownerUid writes
+  // for every exam; only claim when the stored owner differs from this Firebase UID.
   useEffect(() => {
     if (!auth.currentUser || !studentId || !exams.length) { setParticipantControls({}); return; }
     let cancelled = false;
@@ -151,48 +152,19 @@ export const StudentGoogleFormExams: React.FC<{
     const syncExamControl = async (exam: StudentFormExam) => {
       const controlRef = doc(db, 'googleFormExamParticipants', exam.id + '_' + studentId);
       try {
-        // Claim an unowned teacher-created record once. If already owned by this
-        // student's UID, do not attempt another ownerUid write (Rules reject it).
-        let connected = false;
-        try {
-          await updateDoc(controlRef, { ownerUid: uid });
-          connected = true;
-        } catch (claimError) {
-          // Claim may be denied because the record is already owned or missing.
-          // Read it first: connect if ownership is already correct; create only
-          // when the record truly does not exist, never overwrite another owner.
-          try {
-            const existing = await getDoc(controlRef);
-            if (existing.exists()) {
-              const data = existing.data();
-              if (data.ownerUid === uid && data.studentId === studentId) {
-                connected = true;
-              } else {
-                throw new Error('Dokumen kontrol peserta sudah dimiliki akun lain atau tidak cocok dengan ID siswa.');
-              }
-            } else {
-              await setDoc(controlRef, {
-                examId: exam.id, studentId, ownerUid: uid, blocked: false,
-                resetVersion: 0, updatedAt: new Date().toISOString()
-              });
-              connected = true;
-            }
-          } catch (recoveryError) {
-            // If getDoc is denied by Rules for an unowned/missing record, try
-            // create-only initialization. Firestore rejects this if a document
-            // already exists, so this cannot replace another participant's data.
-            try {
-              await setDoc(controlRef, {
-                examId: exam.id, studentId, ownerUid: uid, blocked: false,
-                resetVersion: 0, updatedAt: new Date().toISOString()
-              });
-              connected = true;
-            } catch (createError) {
-              throw recoveryError || createError;
-            }
-          }
+        const existing = await getDoc(controlRef);
+        if (cancelled) return;
+        if (existing.exists()) {
+          const data = existing.data();
+          if (data.studentId !== studentId) throw new Error('ID siswa pada dokumen kontrol tidak cocok.');
+          if (data.ownerUid !== uid) await updateDoc(controlRef, { ownerUid: uid });
+        } else {
+          await setDoc(controlRef, {
+            examId: exam.id, studentId, ownerUid: uid, blocked: false,
+            resetVersion: 0, updatedAt: new Date().toISOString()
+          });
         }
-        if (!connected || cancelled) return;
+        if (cancelled) return;
         const stop = onSnapshot(controlRef, snapshot => {
           if (snapshot.exists()) setParticipantControls(current => ({ ...current, [exam.id]: snapshot.data() as ExamParticipantControl }));
         }, error => {
@@ -201,7 +173,7 @@ export const StudentGoogleFormExams: React.FC<{
         });
         stops.push(stop);
       } catch (error) {
-        console.error('Gagal menghubungkan kontrol peserta:', error);
+        console.error('Gagal menghubungkan kontrol peserta:', exam.id, error);
         if (!cancelled) setParticipantControlError('Kontrol ujian belum tersambung. Periksa Rules Firestore atau koneksi internet.');
       }
     };
@@ -384,13 +356,22 @@ export const StudentGoogleFormExams: React.FC<{
     }
     setAttempt(next);
     if (selected) {
-      try {
-        await updateDoc(doc(db, 'googleFormExamParticipants', selected.id + '_' + studentId), { completedAt: serverTimestamp() });
-        setParticipantControlError('');
-      } catch (error) {
-        console.error('Status selesai ujian gagal disinkronkan:', error);
-        setParticipantControlError('Status selesai tersimpan di perangkat, tetapi belum tersinkron ke SIMPATIK Utama. Periksa koneksi atau Rules.');
-      }
+      // Local completion is immediate; sync status in background to avoid a long wait.
+      const syncCompletion = async () => {
+        const controlRef = doc(db, 'googleFormExamParticipants', selected.id + '_' + studentId);
+        try {
+          const existing = await getDoc(controlRef);
+          if (!existing.exists() || existing.data().studentId !== studentId) throw new Error('Dokumen kontrol peserta tidak ditemukan atau ID siswa tidak cocok.');
+          const uid = auth.currentUser?.uid;
+          if (uid && existing.data().ownerUid !== uid) await updateDoc(controlRef, { ownerUid: uid });
+          await updateDoc(controlRef, { completedAt: serverTimestamp() });
+          setParticipantControlError('');
+        } catch (error) {
+          console.error('Status selesai ujian gagal disinkronkan:', error);
+          setParticipantControlError('Status selesai tersimpan di perangkat, tetapi belum tersinkron ke SIMPATIK Utama. Periksa koneksi atau Rules.');
+        }
+      };
+      void syncCompletion();
     }
     window.dispatchEvent(new Event('simpatik-exam-finish'));
   };
