@@ -142,8 +142,8 @@ export const StudentGoogleFormExams: React.FC<{
     return stop;
   }, [classLevel, examRoomId, retryCount]);
   
-  // Connect participant controls with a read-first flow. Avoid redundant ownerUid writes
-  // for every exam; only claim when the stored owner differs from this Firebase UID.
+  // Subscribe to participant control FIRST, so teacher restart/block commands are
+  // received even if ownerUid recovery is slow or denied.
   useEffect(() => {
     if (!auth.currentUser || !studentId || !exams.length) { setParticipantControls({}); return; }
     let cancelled = false;
@@ -155,17 +155,14 @@ export const StudentGoogleFormExams: React.FC<{
       try {
         const existing = await getDoc(controlRef);
         if (cancelled) return;
-        if (existing.exists()) {
-          const data = existing.data();
-          if (data.studentId !== studentId) throw new Error('ID siswa pada dokumen kontrol tidak cocok.');
-          if (data.ownerUid !== uid) await updateDoc(controlRef, { ownerUid: uid });
-        } else {
+        if (!existing.exists()) {
           await setDoc(controlRef, {
             examId: exam.id, studentId, ownerUid: uid, blocked: false,
             resetVersion: 0, updatedAt: new Date().toISOString()
           });
         }
         if (cancelled) return;
+        // Attach snapshot before any optional UID-recovery write.
         const stop = onSnapshot(controlRef, snapshot => {
           if (snapshot.exists()) setParticipantControls(current => ({ ...current, [exam.id]: snapshot.data() as ExamParticipantControl }));
         }, error => {
@@ -173,9 +170,13 @@ export const StudentGoogleFormExams: React.FC<{
           setParticipantControlError('Kontrol peserta belum tersinkron. Hubungi guru jika ujian tidak dapat dibuka.');
         });
         stops.push(stop);
+        if (existing.exists() && existing.data().studentId === studentId && existing.data().ownerUid !== uid) {
+          try { await updateDoc(controlRef, { ownerUid: uid }); }
+          catch (claimError) { console.warn('Pemulihan ownerUid tidak berhasil; listener kontrol tetap aktif.', claimError); }
+        }
       } catch (error) {
         console.error('Gagal menghubungkan kontrol peserta:', exam.id, error);
-        if (!cancelled) setParticipantControlError('Kontrol ujian belum tersambung. Periksa Rules Firestore atau koneksi internet.');
+        if (!cancelled) setParticipantControlError('Kontrol peserta belum tersambung. Status Mulai tetap tersedia; perintah guru akan dicoba kembali.');
       }
     };
     exams.forEach(exam => { void syncExamControl(exam); });
