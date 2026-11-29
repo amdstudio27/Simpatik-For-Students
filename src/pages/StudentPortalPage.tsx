@@ -72,6 +72,9 @@ export const StudentPortalPage: React.FC = () => {
     let unsubscribe = () => {};
     const restoreSession = async () => {
       try {
+        // Pastikan Firebase Auth memakai persistensi lokal sebelum memeriksa sesi tersimpan.
+        // Ini mempertahankan sesi siswa saat PWA ditutup/dibuka kembali.
+        await setPersistence(auth, browserLocalPersistence);
         await auth.authStateReady();
         if (!alive) return;
         unsubscribe = onAuthStateChanged(auth, async user => {
@@ -119,7 +122,8 @@ export const StudentPortalPage: React.FC = () => {
             setSessionChecking(false);
           } catch (error) {
             console.error('Gagal memulihkan sesi siswa:', error);
-            localStorage.removeItem('simpatik_student_identity');
+            // Jangan menghapus identitas lokal akibat gangguan token/koneksi sementara.
+            // Firebase UID tetap menjadi dasar validasi saat pemulihan dicoba kembali.
             setStudentSession(false);
             setStudent(null);
             setSessionChecking(false);
