@@ -164,7 +164,35 @@ export const StudentGoogleFormExams: React.FC<{
         if (cancelled) return;
         // Attach snapshot before any optional UID-recovery write.
         const stop = onSnapshot(controlRef, snapshot => {
-          if (snapshot.exists()) setParticipantControls(current => ({ ...current, [exam.id]: snapshot.data() as ExamParticipantControl }));
+          if (!snapshot.exists()) return;
+          const controlData = snapshot.data() as ExamParticipantControl;
+          setParticipantControls(current => ({ ...current, [exam.id]: controlData }));
+
+          // Handle Restart inside the already-authorized participant-control listener.
+          // A missing local marker is initialized from the current version (not treated as a restart).
+          const versionKey = 'simpatik_gform_reset_version_' + exam.id + '_' + studentId;
+          const version = Number(controlData.resetVersion || 0);
+          let previous: number | null = null;
+          try {
+            const stored = localStorage.getItem(versionKey);
+            if (stored !== null) previous = Number(stored);
+          } catch { /* storage may be unavailable */ }
+
+          if (previous === null || !Number.isFinite(previous)) {
+            try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
+          } else if (version > previous) {
+            const attemptKey = attemptStorageKey(exam.id, studentId, nisn);
+            try { localStorage.removeItem(attemptKey); } catch { /* ignore */ }
+            try {
+              const active = JSON.parse(localStorage.getItem(activeKey) || '{}');
+              if (active.examId === exam.id) localStorage.removeItem(activeKey);
+            } catch { /* ignore */ }
+            if (selectedId === exam.id) {
+              setAttempt(null);
+              if (examRoom) onExitExam();
+            }
+            try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
+          }
         }, error => {
           console.error('Gagal menyinkronkan kontrol peserta ujian:', error);
           setParticipantControlError('Kontrol peserta belum tersinkron. Hubungi guru jika ujian tidak dapat dibuka.');
@@ -183,33 +211,7 @@ export const StudentGoogleFormExams: React.FC<{
     return () => { cancelled = true; stops.forEach(stop => stop()); };
   }, [examControlIdsKey, studentId]);
 
-  // Apply teacher restartVersion changes to the local attempt on this device.
-  useEffect(() => {
-    exams.forEach(exam => {
-      const control = participantControls[exam.id];
-      if (!control) return;
-      const version = Number(control.resetVersion || 0);
-      const versionKey = 'simpatik_gform_reset_version_' + exam.id + '_' + studentId;
-      let previous = 0;
-      try { previous = Number(localStorage.getItem(versionKey) || 0); } catch { /* unavailable */ }
-      if (version > previous) {
-        const attemptKey = attemptStorageKey(exam.id, studentId, nisn);
-        // Restart clears both keys even if the attempt record is missing or malformed.
-        try { localStorage.removeItem(attemptKey); } catch { /* ignore */ }
-        try {
-          const active = JSON.parse(localStorage.getItem(activeKey) || '{}');
-          if (active.examId === exam.id) localStorage.removeItem(activeKey);
-        } catch { /* ignore */ }
-        if (selectedId === exam.id) {
-          setAttempt(null);
-          if (examRoom) onExitExam();
-        }
-        try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
-      } else if (!previous) {
-        try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
-      }
-    });
-  }, [participantControls, exams, studentId, nisn, selectedId, examRoom, activeKey, onExitExam]);
+
 
   // Enforce a teacher block immediately, even if the student is already in the room.
   useEffect(() => {
