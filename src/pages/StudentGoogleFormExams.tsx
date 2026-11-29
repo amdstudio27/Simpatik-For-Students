@@ -23,7 +23,7 @@ type StudentFormExam = {
   status: string;
 };
 
-type ExamAttempt = { startedAt: number; lockUntil: number; violations: number; lastExitAt: number; completedAt?: number };
+type ExamAttempt = { startedAt: number; lockUntil: number; violations: number; lastExitAt: number; completedAt?: number; syncPending?: boolean };
 type ExamParticipantControl = { examId: string; studentId: string; ownerUid?: string; blocked?: boolean; resetVersion?: number; completedAt?: any };
 
 const NISN_PREFILL_MARKER = 'SIMPATIK_NISN_PREFILL';
@@ -121,6 +121,7 @@ export const StudentGoogleFormExams: React.FC<{
   const isLocked = Boolean(selected?.enablePenalty && remainingPenalty > 0);
   const timeLabel = useMemo(() => formatTime(remainingExam), [remainingExam]);
   const activeKey = activeExamStorageKey(studentId);
+  const examControlIdsKey = useMemo(() => exams.map(exam => exam.id).sort().join('|'), [exams]);
 
   useEffect(() => {
     if (!classLevel) { setLoading(false); return; }
@@ -179,7 +180,7 @@ export const StudentGoogleFormExams: React.FC<{
     };
     exams.forEach(exam => { void syncExamControl(exam); });
     return () => { cancelled = true; stops.forEach(stop => stop()); };
-  }, [exams, studentId]);
+  }, [examControlIdsKey, studentId]);
 
   // Apply teacher restartVersion changes to the local attempt on this device.
   useEffect(() => {
@@ -345,9 +346,29 @@ export const StudentGoogleFormExams: React.FC<{
     onEnterExam(exam.id);
   };
 
+  const syncCompletionStatus = async (exam: StudentFormExam, completedAttempt: ExamAttempt) => {
+    const controlRef = doc(db, 'googleFormExamParticipants', exam.id + '_' + studentId);
+    try {
+      const existing = await getDoc(controlRef);
+      if (!existing.exists() || existing.data().studentId !== studentId) throw new Error('Dokumen kontrol peserta tidak ditemukan atau ID siswa tidak cocok.');
+      const uid = auth.currentUser?.uid;
+      if (uid && existing.data().ownerUid !== uid) await updateDoc(controlRef, { ownerUid: uid });
+      await updateDoc(controlRef, { completedAt: serverTimestamp() });
+      const syncedAttempt = { ...completedAttempt, syncPending: false };
+      try { localStorage.setItem(attemptStorageKey(exam.id, studentId, nisn), JSON.stringify(syncedAttempt)); } catch { /* retain local completed state */ }
+      if (selectedId === exam.id) setAttempt(syncedAttempt);
+      setParticipantControlError('');
+      return true;
+    } catch (error) {
+      console.error('Status selesai ujian gagal disinkronkan:', error);
+      setParticipantControlError('Status selesai tersimpan di perangkat, tetapi belum tersinkron ke SIMPATIK Utama. Aplikasi akan mencoba kembali saat internet tersedia.');
+      return false;
+    }
+  };
+
   const finishExam = async () => {
     if (!attempt || !storageKey || selectedBlocked) return;
-    const next = { ...attempt, completedAt: Date.now() };
+    const next: ExamAttempt = { ...attempt, completedAt: Date.now(), syncPending: true };
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
       localStorage.removeItem(activeKey);
@@ -355,26 +376,22 @@ export const StudentGoogleFormExams: React.FC<{
       console.error('Gagal menyimpan status selesai ujian:', error);
     }
     setAttempt(next);
-    if (selected) {
-      // Local completion is immediate; sync status in background to avoid a long wait.
-      const syncCompletion = async () => {
-        const controlRef = doc(db, 'googleFormExamParticipants', selected.id + '_' + studentId);
-        try {
-          const existing = await getDoc(controlRef);
-          if (!existing.exists() || existing.data().studentId !== studentId) throw new Error('Dokumen kontrol peserta tidak ditemukan atau ID siswa tidak cocok.');
-          const uid = auth.currentUser?.uid;
-          if (uid && existing.data().ownerUid !== uid) await updateDoc(controlRef, { ownerUid: uid });
-          await updateDoc(controlRef, { completedAt: serverTimestamp() });
-          setParticipantControlError('');
-        } catch (error) {
-          console.error('Status selesai ujian gagal disinkronkan:', error);
-          setParticipantControlError('Status selesai tersimpan di perangkat, tetapi belum tersinkron ke SIMPATIK Utama. Periksa koneksi atau Rules.');
-        }
-      };
-      void syncCompletion();
-    }
+    if (selected) void syncCompletionStatus(selected, next);
     window.dispatchEvent(new Event('simpatik-exam-finish'));
   };
+
+  useEffect(() => {
+    const retryPendingCompletions = () => {
+      if (!navigator.onLine) return;
+      exams.forEach(exam => {
+        const saved = readAttempt(attemptStorageKey(exam.id, studentId, nisn));
+        if (saved?.completedAt && saved.syncPending) void syncCompletionStatus(exam, saved);
+      });
+    };
+    window.addEventListener('online', retryPendingCompletions);
+    retryPendingCompletions();
+    return () => window.removeEventListener('online', retryPendingCompletions);
+  }, [examControlIdsKey, studentId, nisn, selectedId]);
 
   const returnToStudentPortal = () => {
     onExitExam();
