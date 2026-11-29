@@ -162,14 +162,22 @@ export const StudentGoogleFormExams: React.FC<{
           await updateDoc(controlRef, { ownerUid: uid });
         } catch (claimError) {
           if (cancelled) return;
-          await setDoc(controlRef, {
-            examId: exam.id,
-            studentId,
-            ownerUid: uid,
-            blocked: false,
-            resetVersion: 0,
-            updatedAt: new Date().toISOString()
-          });
+          // An existing document already owned by this UID rejects a no-op
+          // ownerUid update under the active Rules. Confirm that case with getDoc.
+          const existing = await getDoc(controlRef);
+          if (existing.exists()) {
+            const data = existing.data();
+            if (data.ownerUid !== uid || data.studentId !== studentId) throw claimError;
+          } else {
+            await setDoc(controlRef, {
+              examId: exam.id,
+              studentId,
+              ownerUid: uid,
+              blocked: false,
+              resetVersion: 0,
+              updatedAt: new Date().toISOString()
+            });
+          }
         }
         if (cancelled) return;
 
@@ -365,14 +373,20 @@ export const StudentGoogleFormExams: React.FC<{
       try {
         await updateDoc(controlRef, { ownerUid: uid });
       } catch (claimError) {
-        await setDoc(controlRef, {
-          examId: exam.id,
-          studentId,
-          ownerUid: uid,
-          blocked: false,
-          resetVersion: 0,
-          updatedAt: new Date().toISOString()
-        });
+        const existing = await getDoc(controlRef);
+        if (existing.exists()) {
+          const data = existing.data();
+          if (data.ownerUid !== uid || data.studentId !== studentId) throw claimError;
+        } else {
+          await setDoc(controlRef, {
+            examId: exam.id,
+            studentId,
+            ownerUid: uid,
+            blocked: false,
+            resetVersion: 0,
+            updatedAt: new Date().toISOString()
+          });
+        }
       }
       await updateDoc(controlRef, { completedAt: serverTimestamp() });
       const syncedAttempt = { ...completedAttempt, syncPending: false };
