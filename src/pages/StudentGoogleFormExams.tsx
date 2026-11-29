@@ -142,34 +142,42 @@ export const StudentGoogleFormExams: React.FC<{
     return stop;
   }, [classLevel, examRoomId, retryCount]);
   
-  // Subscribe to participant control FIRST, so teacher restart/block commands are
-  // received even if ownerUid recovery is slow or denied.
+  // Claim the participant document under the active student UID before subscribing.
+  // Existing teacher-created documents can be claimed by changing ownerUid only,
+  // exactly as permitted by the active Firestore Rules.
   useEffect(() => {
     if (!auth.currentUser || !studentId || !exams.length) { setParticipantControls({}); return; }
     let cancelled = false;
     const stops: Array<() => void> = [];
     setParticipantControlError('');
     const uid = auth.currentUser.uid;
+
     const syncExamControl = async (exam: StudentFormExam) => {
       const controlRef = doc(db, 'googleFormExamParticipants', exam.id + '_' + studentId);
       try {
-        const existing = await getDoc(controlRef);
-        if (cancelled) return;
-        if (!existing.exists()) {
+        try {
+          // If the teacher already created the document without ownerUid, this
+          // update changes only ownerUid and is allowed by the active Rules.
+          // If the document does not exist, the create attempt below initializes it.
+          await updateDoc(controlRef, { ownerUid: uid });
+        } catch (claimError) {
+          if (cancelled) return;
           await setDoc(controlRef, {
-            examId: exam.id, studentId, ownerUid: uid, blocked: false,
-            resetVersion: 0, updatedAt: new Date().toISOString()
+            examId: exam.id,
+            studentId,
+            ownerUid: uid,
+            blocked: false,
+            resetVersion: 0,
+            updatedAt: new Date().toISOString()
           });
         }
         if (cancelled) return;
-        // Attach snapshot before any optional UID-recovery write.
+
         const stop = onSnapshot(controlRef, snapshot => {
           if (!snapshot.exists()) return;
           const controlData = snapshot.data() as ExamParticipantControl;
           setParticipantControls(current => ({ ...current, [exam.id]: controlData }));
 
-          // Handle Restart inside the already-authorized participant-control listener.
-          // A missing local marker is initialized from the current version (not treated as a restart).
           const versionKey = 'simpatik_gform_reset_version_' + exam.id + '_' + studentId;
           const version = Number(controlData.resetVersion || 0);
           let previous: number | null = null;
@@ -178,18 +186,21 @@ export const StudentGoogleFormExams: React.FC<{
             if (stored !== null) previous = Number(stored);
           } catch { /* storage may be unavailable */ }
 
-          if (previous === null || !Number.isFinite(previous)) {
-            try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
-          } else if (version > previous) {
-            const attemptKey = attemptStorageKey(exam.id, studentId, nisn);
-            try { localStorage.removeItem(attemptKey); } catch { /* ignore */ }
-            try {
-              const active = JSON.parse(localStorage.getItem(activeKey) || '{}');
-              if (active.examId === exam.id) localStorage.removeItem(activeKey);
-            } catch { /* ignore */ }
-            if (selectedId === exam.id) {
-              setAttempt(null);
-              if (examRoom) onExitExam();
+          const hasValidPrevious = previous !== null && Number.isFinite(previous);
+          // A non-zero version on the first snapshot means Restart may have been
+          // issued before this device attached its listener. Apply it once.
+          if (!hasValidPrevious || version > (previous as number)) {
+            if (version > 0 && (!hasValidPrevious || version > (previous as number))) {
+              const attemptKey = attemptStorageKey(exam.id, studentId, nisn);
+              try { localStorage.removeItem(attemptKey); } catch { /* ignore */ }
+              try {
+                const active = JSON.parse(localStorage.getItem(activeKey) || '{}');
+                if (active.examId === exam.id) localStorage.removeItem(activeKey);
+              } catch { /* ignore */ }
+              if (selectedId === exam.id) {
+                setAttempt(null);
+                if (examRoom) onExitExam();
+              }
             }
             try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
           }
@@ -198,15 +209,12 @@ export const StudentGoogleFormExams: React.FC<{
           setParticipantControlError('Kontrol peserta belum tersinkron. Hubungi guru jika ujian tidak dapat dibuka.');
         });
         stops.push(stop);
-        if (existing.exists() && existing.data().studentId === studentId && existing.data().ownerUid !== uid) {
-          try { await updateDoc(controlRef, { ownerUid: uid }); }
-          catch (claimError) { console.warn('Pemulihan ownerUid tidak berhasil; listener kontrol tetap aktif.', claimError); }
-        }
       } catch (error) {
         console.error('Gagal menghubungkan kontrol peserta:', exam.id, error);
-        if (!cancelled) setParticipantControlError('Kontrol peserta belum tersambung. Status Mulai tetap tersedia; perintah guru akan dicoba kembali.');
+        if (!cancelled) setParticipantControlError('Kontrol peserta belum tersambung. Periksa koneksi dan izin akses Firestore.');
       }
     };
+
     exams.forEach(exam => { void syncExamControl(exam); });
     return () => { cancelled = true; stops.forEach(stop => stop()); };
   }, [examControlIdsKey, studentId]);
@@ -350,10 +358,22 @@ export const StudentGoogleFormExams: React.FC<{
   const syncCompletionStatus = async (exam: StudentFormExam, completedAttempt: ExamAttempt) => {
     const controlRef = doc(db, 'googleFormExamParticipants', exam.id + '_' + studentId);
     try {
-      const existing = await getDoc(controlRef);
-      if (!existing.exists() || existing.data().studentId !== studentId) throw new Error('Dokumen kontrol peserta tidak ditemukan atau ID siswa tidak cocok.');
       const uid = auth.currentUser?.uid;
-      if (uid && existing.data().ownerUid !== uid) await updateDoc(controlRef, { ownerUid: uid });
+      if (!uid) throw new Error('Sesi siswa tidak tersedia untuk menyinkronkan status selesai.');
+      // Ensure ownership first. The active Rules permit this single-field claim
+      // when ownerUid is absent/null; completion is then a separate allowed update.
+      try {
+        await updateDoc(controlRef, { ownerUid: uid });
+      } catch (claimError) {
+        await setDoc(controlRef, {
+          examId: exam.id,
+          studentId,
+          ownerUid: uid,
+          blocked: false,
+          resetVersion: 0,
+          updatedAt: new Date().toISOString()
+        });
+      }
       await updateDoc(controlRef, { completedAt: serverTimestamp() });
       const syncedAttempt = { ...completedAttempt, syncPending: false };
       try { localStorage.setItem(attemptStorageKey(exam.id, studentId, nisn), JSON.stringify(syncedAttempt)); } catch { /* retain local completed state */ }
