@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
-import { collection, doc, onSnapshot, query, setDoc, updateDoc, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, setDoc, updateDoc, serverTimestamp, where } from 'firebase/firestore';
 import { CalendarDays, CheckCircle2, CircleAlert, ClipboardList, Clock3, FileText, RefreshCw, ShieldAlert } from 'lucide-react';
 import { auth, db } from '../firebase/config';
 import { getClassLevel } from '../lib/classes';
@@ -151,13 +151,48 @@ export const StudentGoogleFormExams: React.FC<{
     const syncExamControl = async (exam: StudentFormExam) => {
       const controlRef = doc(db, 'googleFormExamParticipants', exam.id + '_' + studentId);
       try {
-        // Claim existing teacher-created control by changing only ownerUid.
-        try { await updateDoc(controlRef, { ownerUid: uid }); }
-        catch (claimError) {
-          // Create a minimal default participant control only if it is missing.
-          await setDoc(controlRef, { examId: exam.id, studentId, ownerUid: uid, blocked: false, resetVersion: 0, updatedAt: new Date().toISOString() });
+        // Claim an unowned teacher-created record once. If already owned by this
+        // student's UID, do not attempt another ownerUid write (Rules reject it).
+        let connected = false;
+        try {
+          await updateDoc(controlRef, { ownerUid: uid });
+          connected = true;
+        } catch (claimError) {
+          // Claim may be denied because the record is already owned or missing.
+          // Read it first: connect if ownership is already correct; create only
+          // when the record truly does not exist, never overwrite another owner.
+          try {
+            const existing = await getDoc(controlRef);
+            if (existing.exists()) {
+              const data = existing.data();
+              if (data.ownerUid === uid && data.studentId === studentId) {
+                connected = true;
+              } else {
+                throw new Error('Dokumen kontrol peserta sudah dimiliki akun lain atau tidak cocok dengan ID siswa.');
+              }
+            } else {
+              await setDoc(controlRef, {
+                examId: exam.id, studentId, ownerUid: uid, blocked: false,
+                resetVersion: 0, updatedAt: new Date().toISOString()
+              });
+              connected = true;
+            }
+          } catch (recoveryError) {
+            // If getDoc is denied by Rules for an unowned/missing record, try
+            // create-only initialization. Firestore rejects this if a document
+            // already exists, so this cannot replace another participant's data.
+            try {
+              await setDoc(controlRef, {
+                examId: exam.id, studentId, ownerUid: uid, blocked: false,
+                resetVersion: 0, updatedAt: new Date().toISOString()
+              });
+              connected = true;
+            } catch (createError) {
+              throw recoveryError || createError;
+            }
+          }
         }
-        if (cancelled) return;
+        if (!connected || cancelled) return;
         const stop = onSnapshot(controlRef, snapshot => {
           if (snapshot.exists()) setParticipantControls(current => ({ ...current, [exam.id]: snapshot.data() as ExamParticipantControl }));
         }, error => {
