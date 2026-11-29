@@ -194,17 +194,15 @@ export const StudentGoogleFormExams: React.FC<{
       try { previous = Number(localStorage.getItem(versionKey) || 0); } catch { /* unavailable */ }
       if (version > previous) {
         const attemptKey = attemptStorageKey(exam.id, studentId, nisn);
-        const existing = readAttempt(attemptKey);
-        if (existing) {
-          try { localStorage.removeItem(attemptKey); } catch { /* ignore */ }
-          try {
-            const active = JSON.parse(localStorage.getItem(activeKey) || '{}');
-            if (active.examId === exam.id) localStorage.removeItem(activeKey);
-          } catch { /* ignore */ }
-          if (selectedId === exam.id) {
-            setAttempt(null);
-            if (examRoom) onExitExam();
-          }
+        // Restart clears both keys even if the attempt record is missing or malformed.
+        try { localStorage.removeItem(attemptKey); } catch { /* ignore */ }
+        try {
+          const active = JSON.parse(localStorage.getItem(activeKey) || '{}');
+          if (active.examId === exam.id) localStorage.removeItem(activeKey);
+        } catch { /* ignore */ }
+        if (selectedId === exam.id) {
+          setAttempt(null);
+          if (examRoom) onExitExam();
         }
         try { localStorage.setItem(versionKey, String(version)); } catch { /* ignore */ }
       } else if (!previous) {
