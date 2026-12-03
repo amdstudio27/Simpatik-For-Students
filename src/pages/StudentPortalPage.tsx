@@ -38,6 +38,7 @@ export const StudentPortalPage: React.FC = () => {
     nextUrl.searchParams.delete('page');
     window.history.pushState({}, '', nextUrl);
     setExamRoomId(id);
+    setActiveMenu('ujian-form');
   };
   const exitExamRoom = () => {
     const nextUrl = new URL(window.location.href);
@@ -53,7 +54,7 @@ export const StudentPortalPage: React.FC = () => {
     const syncExamRoute = () => {
       const currentExamId = new URLSearchParams(window.location.search).get('examRoom') || '';
       setExamRoomId(currentExamId);
-      if (!currentExamId) setActiveMenu('dashboard');
+      setActiveMenu(currentExamId ? 'ujian-form' : 'dashboard');
     };
     window.addEventListener('popstate', syncExamRoute);
     return () => window.removeEventListener('popstate', syncExamRoute);
@@ -103,8 +104,6 @@ export const StudentPortalPage: React.FC = () => {
 
   if (studentSession && student) {
     if (sessionChecking) return <main className="flex min-h-screen items-center justify-center bg-[#f7f9fb] p-5 text-center text-sm font-semibold text-slate-500">Memulihkan sesi siswa…</main>;
-
-  if (examRoomId) return <StudentGoogleFormExams className={student.className} nisn={student.nisn} studentId={student.id} studentName={student.name} examRoomId={examRoomId} onEnterExam={enterExamRoom} onExitExam={exitExamRoom} />;
     const selectMenu = (id: StudentMenu) => { setActiveMenu(id); };
     const activeLabel = menuTitles[activeMenu];
     const renderContent = () => {
