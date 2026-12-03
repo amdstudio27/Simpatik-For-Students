@@ -49,6 +49,7 @@ export const StudentGoogleFormExams: React.FC<{
   const [participantCode,setParticipantCode]=useState('');
   const [formUrl,setFormUrl]=useState('');
   const [startedAt,setStartedAt]=useState(0);
+  const [activeResetVersion,setActiveResetVersion]=useState(0);
   const [lockUntil,setLockUntil]=useState(0);
   const [violations,setViolations]=useState(0);
   const [now,setNow]=useState(Date.now());
@@ -90,7 +91,7 @@ export const StudentGoogleFormExams: React.FC<{
       const guardKey='simpatik_gform_guard_'+studentId+'_'+exam.id;
       let guard:any={};try{guard=JSON.parse(localStorage.getItem(guardKey)||'{}');}catch{guard={};}
       setSelectedId(exam.id);setParticipantCode(data.participantCode);setFormUrl(data.formUrl);
-      setStartedAt(new Date(data.startedAt||Date.now()).getTime());setLockUntil(Number(guard.lockUntil||0));setViolations(Number(guard.violations||0));onEnterExam(exam.id);
+      setStartedAt(new Date(data.startedAt||Date.now()).getTime());setActiveResetVersion(Number(data.resetVersion||0));setLockUntil(Number(guard.lockUntil||0));setViolations(Number(guard.violations||0));onEnterExam(exam.id);
     }catch(e){setMessage(e instanceof Error?e.message:'Ujian belum dapat dibuka.');}
     finally{setBusy(false);}
   };
@@ -109,6 +110,36 @@ export const StudentGoogleFormExams: React.FC<{
     document.addEventListener('visibilitychange',onVisibility);
     return()=>document.removeEventListener('visibilitychange',onVisibility);
   },[selected?.id,selected?.enablePenalty,selected?.penaltyMinutes,participantCode,studentId,lockUntil,violations]);
+
+  useEffect(()=>{
+    if(!selectedId||!participantCode)return;
+    let active=true;
+    const clearActive=(notice:string)=>{
+      setParticipantCode('');setFormUrl('');setSelectedId('');setStartedAt(0);setActiveResetVersion(0);
+      setMessage(notice);void load();onExitExam();
+    };
+    const checkStatus=async()=>{
+      try{
+        const status=await studentFunction<any>('google-form-student',{action:'status',examId:selectedId});
+        if(!active)return;
+        if(Number(status.resetVersion||0)!==activeResetVersion){
+          clearActive('Ujian telah direset oleh guru. Silakan mulai kembali dari daftar ujian.');
+        }else if(status.result){
+          setExams(rows=>rows.map(row=>row.id===selectedId?{...row,result:status.result}:row));
+          clearActive('Hasil ujian sudah diterima.');
+        }
+      }catch(error){
+        if(!active)return;
+        const detail=error instanceof Error?error.message:'';
+        if(detail.toLowerCase().includes('akses ujian dibatasi')){
+          clearActive('Akses ujian dibatasi oleh guru. Hubungi guru untuk membuka akses.');
+        }
+      }
+    };
+    const timer=window.setInterval(()=>void checkStatus(),5000);
+    void checkStatus();
+    return()=>{active=false;clearInterval(timer);};
+  },[selectedId,participantCode,activeResetVersion]);
 
   const selectedBlocked=Boolean(selected?.control?.blocked);
   useEffect(()=>{if(selectedBlocked&&participantCode){setParticipantCode('');setFormUrl('');setMessage('Akses ujian dibatasi guru.');onExitExam();}},[selectedBlocked,participantCode,onExitExam]);
