@@ -9,6 +9,9 @@ on:
       - 'package.json'
       - 'bun.lock'
       - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'supabase/**'
+      - '.github/workflows/deploy-supabase-students.yml'
       - '.github/workflows/validate-supabase-student.yml'
 permissions:
   contents: read
@@ -36,25 +39,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error "$SUPABASE_URL/functions/v1/student-directory" \
-            -H "apikey: $SUPABASE_KEY" > /tmp/student-directory.json
+          directory_status=$(curl --silent --show-error -o /tmp/student-directory.json -w "%{http_code}" \
+            "$SUPABASE_URL/functions/v1/student-directory" -H "apikey: $SUPABASE_KEY")
+          test "$directory_status" = "410"
           node --input-type=module -e '
             import fs from "node:fs";
             const payload = JSON.parse(fs.readFileSync("/tmp/student-directory.json", "utf8"));
-            if (!Array.isArray(payload.students) || payload.students.length < 1) {
-              throw new Error("Direktori siswa tidak mengembalikan daftar siswa kosong.");
-            }
-            for (const student of payload.students) {
-              const keys = Object.keys(student).sort().join(",");
-              if (keys !== "classLevel,className,id,name") throw new Error("Direktori mengirim kolom yang tidak diizinkan.");
-            }
-            console.log("Direktori siswa: data tersedia, tanpa NISN/biodata sensitif.");
+            if (Array.isArray(payload.students)) throw new Error("Direktori siswa masih mengekspos daftar siswa.");
+            if (!payload.error) throw new Error("Respons penonaktifan direktori tidak sesuai.");
+            console.log("Direktori siswa publik: dinonaktifkan.");
           '
           login_status=$(curl --silent --show-error -o /tmp/student-login-invalid.json -w "%{http_code}" \
             -X POST "$SUPABASE_URL/functions/v1/student-login" \
             -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
-            --data "{\"studentId\":\"${GITHUB_RUN_ID}\",\"nisn\":\"0000000000\"}")
-          test "$login_status" = "401"
+            --data '{"nisn":"bukan-nisn"}')
+          test "$login_status" = "400"
           node --input-type=module -e '
             import fs from "node:fs";
             const payload = JSON.parse(fs.readFileSync("/tmp/student-login-invalid.json", "utf8"));
