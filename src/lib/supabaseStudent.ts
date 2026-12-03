@@ -1,0 +1,98 @@
+const SUPABASE_URL = 'https://kionzmyjgcjxbzuxacfp.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_PwXclKB1-hZ6i03NEjBRmQ_JhCPSEbt';
+const SESSION_KEY = 'simpatik_supabase_student_session';
+
+export type StudentProfile = {
+  id: string; name: string; className: string; nis: string; nisn: string; gender: string;
+};
+type Session = { access_token: string; refresh_token: string; expires_at: number; user: any };
+
+async function authRequest(path: string, init: RequestInit = {}) {
+  const response = await fetch(SUPABASE_URL + path, {
+    ...init,
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(init.headers || {}) },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.msg || payload.message || payload.error_description || payload.error || 'Autentikasi Supabase gagal.');
+  return payload;
+}
+
+export async function getStudentDirectory() {
+  const response = await fetch(SUPABASE_URL + '/functions/v1/student-directory', { headers: { apikey: SUPABASE_KEY } });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !Array.isArray(payload.students)) throw new Error(payload.error || 'Daftar siswa belum dapat dimuat.');
+  return payload.students as Array<{id:string;name:string;className:string;classLevel:number}>;
+}
+
+export async function loginStudent(studentId: string, nisn: string) {
+  const response = await fetch(SUPABASE_URL + '/functions/v1/student-login', {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ studentId, nisn }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.token_hash || !payload.student) throw new Error(payload.error || 'Nama siswa atau NISN tidak sesuai.');
+  const sessionData = await authRequest('/auth/v1/verify?token_hash=' + encodeURIComponent(payload.token_hash) + '&type=magiclink', { method: 'POST', body: '{}' });
+  const session: Session = { ...sessionData, expires_at: Date.now() + Number(sessionData.expires_in || 3600) * 1000 };
+  if (!session.access_token || !session.refresh_token || session.user?.app_metadata?.peran !== 'siswa' || String(session.user?.app_metadata?.siswa_id) !== String(payload.student.id)) {
+    throw new Error('Sesi siswa tidak dapat diverifikasi.');
+  }
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  const student: StudentProfile = {
+    id: String(payload.student.id), name: String(payload.student.name), className: String(payload.student.className),
+    nis: String(payload.student.nis || ''), nisn: String(payload.student.nisn || nisn), gender: String(payload.student.gender || ''),
+  };
+  localStorage.setItem('simpatik_student_identity', JSON.stringify(student));
+  return { student, session };
+}
+
+export async function restoreStudentSession(): Promise<{student:StudentProfile;session:Session}|null> {
+  const raw = localStorage.getItem(SESSION_KEY);
+  const identityRaw = localStorage.getItem('simpatik_student_identity');
+  if (!raw || !identityRaw) return null;
+  try {
+    let session = JSON.parse(raw) as Session;
+    const student = JSON.parse(identityRaw) as StudentProfile;
+    if (!student?.id || !student?.name || !student?.className) return null;
+    if (!session.access_token || !session.refresh_token) return null;
+    if (session.expires_at < Date.now() + 60000) {
+      const refreshed = await authRequest('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: session.refresh_token }) });
+      session = { ...refreshed, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } else {
+      await authRequest('/auth/v1/user', { headers: { Authorization: 'Bearer ' + session.access_token } });
+    }
+    if (session.user?.app_metadata?.peran !== 'siswa' || String(session.user?.app_metadata?.siswa_id) !== String(student.id)) return null;
+    return { student, session };
+  } catch (error) {
+    console.warn('Sesi siswa perlu login ulang:', error);
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem('simpatik_student_identity');
+    return null;
+  }
+}
+
+export function getStudentSession(): Session | null {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
+}
+
+export async function studentFunction<T = any>(name: string, body: Record<string, unknown>): Promise<T> {
+  const session = getStudentSession();
+  if (!session?.access_token) throw new Error('Sesi siswa berakhir. Silakan masuk kembali.');
+  const response = await fetch(SUPABASE_URL + '/functions/v1/' + name, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || payload.message || 'Permintaan belum dapat diproses.');
+  return payload as T;
+}
+
+export async function logoutStudent() {
+  const session = getStudentSession();
+  if (session?.access_token) {
+    try { await authRequest('/auth/v1/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token } }); } catch { /* sesi lokal tetap dihapus */ }
+  }
+  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem('simpatik_student_identity');
+}
