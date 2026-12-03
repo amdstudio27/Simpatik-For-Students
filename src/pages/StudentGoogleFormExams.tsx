@@ -26,10 +26,15 @@ function makeRespondentUrl(raw:string, token:string, studentId:string, nisn:stri
       {marker:'SIMPATIK_NAME_PREFILL',value:name},
       {marker:'SIMPATIK_CLASS_PREFILL',value:className},
     ];
+    let tokenField=false;
     for(const item of markers) {
-      const key=Array.from(url.searchParams.keys()).find(k=>/^entry\.\d+$/.test(k)&&url.searchParams.get(k)===item.marker);
-      if(key)url.searchParams.set(key,item.value);
+      const key=Array.from(url.searchParams.keys()).find(k=>/^entry\\.\\d+$/.test(k)&&url.searchParams.get(k)===item.marker);
+      if(key) {
+        url.searchParams.set(key,item.value);
+        if(item.marker==='SIMPATIK_TOKEN_PREFILL'||item.marker==='SIMPATIK_CODE_PREFILL') tokenField=true;
+      }
     }
+    if(!tokenField)return '';
     url.searchParams.set('embedded','true');
     return url.toString();
   } catch { return ''; }
