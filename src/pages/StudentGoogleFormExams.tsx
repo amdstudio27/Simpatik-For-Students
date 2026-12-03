@@ -116,7 +116,10 @@ export const StudentGoogleFormExams: React.FC<{
     let active=true;
     const clearActive=(notice:string)=>{
       setParticipantCode('');setFormUrl('');setSelectedId('');setStartedAt(0);setActiveResetVersion(0);
-      setMessage(notice);void load();onExitExam();
+      onExitExam();
+      void studentFunction<{exams:StudentFormExam[]}>('google-form-student',{action:'list'})
+        .then(data=>setExams(data.exams||[])).catch(()=>{});
+      setMessage(notice);
     };
     const checkStatus=async()=>{
       try{
