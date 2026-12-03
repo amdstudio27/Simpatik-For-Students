@@ -29,3 +29,42 @@ jobs:
         run: npm run lint
       - name: Production build
         run: npm run build
+      - name: Supabase endpoint smoke tests (read-only)
+        env:
+          SUPABASE_URL: https://kionzmyjgcjxbzuxacfp.supabase.co
+          SUPABASE_KEY: sb_publishable_PwXclKB1-hZ6i03NEjBRmQ_JhCPSEbt
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$SUPABASE_URL/functions/v1/student-directory" \
+            -H "apikey: $SUPABASE_KEY" > /tmp/student-directory.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const payload = JSON.parse(fs.readFileSync("/tmp/student-directory.json", "utf8"));
+            if (!Array.isArray(payload.students) || payload.students.length !== 120) {
+              throw new Error("Direktori siswa tidak mengembalikan 120 siswa yang disetujui.");
+            }
+            for (const student of payload.students) {
+              const keys = Object.keys(student).sort().join(",");
+              if (keys !== "classLevel,className,id,name") throw new Error("Direktori mengirim kolom yang tidak diizinkan.");
+            }
+            console.log("Direktori siswa: 120 data, tanpa NISN/biodata sensitif.");
+          '
+          login_status=$(curl --silent --show-error -o /tmp/student-login-invalid.json -w "%{http_code}" \
+            -X POST "$SUPABASE_URL/functions/v1/student-login" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
+            --data '{"studentId":"0","nisn":"0000000000"}')
+          test "$login_status" = "401"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const payload = JSON.parse(fs.readFileSync("/tmp/student-login-invalid.json", "utf8"));
+            if (!payload.error) throw new Error("Respons login gagal tidak sesuai.");
+            console.log("Login dengan identitas palsu ditolak sesuai harapan.");
+          '
+          for endpoint in student-exam google-form-student; do
+            status=$(curl --silent --show-error -o "/tmp/$endpoint.json" -w "%{http_code}" \
+              -X POST "$SUPABASE_URL/functions/v1/$endpoint" \
+              -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" --data '{"action":"list"}')
+            test "$status" = "401"
+            echo "$endpoint: permintaan tanpa sesi ditolak."
+          done
