@@ -42,20 +42,13 @@ async function refreshStudentAuthSession(current: Session, studentId: string): P
   finally { refreshInFlight = null; }
 }
 
-export async function getStudentDirectory() {
-  const response = await fetch(SUPABASE_URL + '/functions/v1/student-directory', { headers: { apikey: SUPABASE_KEY } });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !Array.isArray(payload.students)) throw new Error(payload.error || 'Daftar siswa belum dapat dimuat.');
-  return payload.students as Array<{id:string;name:string;className:string;classLevel:number}>;
-}
-
-export async function loginStudent(studentId: string, nisn: string) {
+export async function loginStudent(nisn: string) {
   const response = await fetch(SUPABASE_URL + '/functions/v1/student-login', {
     method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ studentId, nisn }),
+    body: JSON.stringify({ nisn }),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.token_hash || !payload.student) throw new Error(payload.error || 'Nama siswa atau NISN tidak sesuai.');
+  if (!response.ok || !payload.token_hash || !payload.student) throw new Error(payload.error || 'NISN tidak sesuai atau akun belum disetujui.');
   const sessionData = await authRequest('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'magiclink', token_hash: payload.token_hash }) });
   const verifiedUser = await authRequest('/auth/v1/user', { headers: { Authorization: 'Bearer ' + sessionData.access_token } });
   const session: Session = { ...sessionData, user: verifiedUser, expires_at: Date.now() + Number(sessionData.expires_in || 3600) * 1000 };
