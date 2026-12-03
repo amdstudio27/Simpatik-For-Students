@@ -86,7 +86,7 @@ export const StudentPortalPage: React.FC = () => {
   const loginStudent = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedStudentId) { setMessage('Pilih nama siswa terlebih dahulu.'); return; }
-    const normalizedNisn = nisn.replace(/\\D/g, '');
+    const normalizedNisn = nisn.replace(/\D/g, '');
     if (!/^[0-9]{3,30}$/.test(normalizedNisn)) { setMessage('Masukkan NISN yang benar.'); return; }
     setBusy(true); setMessage('');
     try {
@@ -314,7 +314,7 @@ export const StudentPortalPage: React.FC = () => {
                 </select>
               </label>
               <label className="grid gap-1.5 text-sm font-bold text-[#08387f]">NISN
-                <input value={nisn} onChange={e => setNisn(e.target.value.replace(/\\D/g,'').slice(0,30))} inputMode="numeric" maxLength={30} required placeholder="Masukkan NISN" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-semibold text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/>
+                <input value={nisn} onChange={e => setNisn(e.target.value.replace(/\D/g,'').slice(0,30))} inputMode="numeric" maxLength={30} required placeholder="Masukkan NISN" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-semibold text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/>
               </label>
               {message && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">{message}</p>}
               <button type="submit" disabled={busy||!selectedStudentId} className="mt-1 rounded-xl bg-[#08387f] px-4 py-3.5 font-extrabold text-white shadow-md transition hover:bg-[#1857b6] disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Memverifikasi…' : 'Masuk'}</button>
