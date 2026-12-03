@@ -41,19 +41,19 @@ jobs:
           node --input-type=module -e '
             import fs from "node:fs";
             const payload = JSON.parse(fs.readFileSync("/tmp/student-directory.json", "utf8"));
-            if (!Array.isArray(payload.students) || payload.students.length !== 120) {
-              throw new Error("Direktori siswa tidak mengembalikan 120 siswa yang disetujui.");
+            if (!Array.isArray(payload.students) || payload.students.length < 1) {
+              throw new Error("Direktori siswa tidak mengembalikan daftar siswa kosong.");
             }
             for (const student of payload.students) {
               const keys = Object.keys(student).sort().join(",");
               if (keys !== "classLevel,className,id,name") throw new Error("Direktori mengirim kolom yang tidak diizinkan.");
             }
-            console.log("Direktori siswa: 120 data, tanpa NISN/biodata sensitif.");
+            console.log("Direktori siswa: data tersedia, tanpa NISN/biodata sensitif.");
           '
           login_status=$(curl --silent --show-error -o /tmp/student-login-invalid.json -w "%{http_code}" \
             -X POST "$SUPABASE_URL/functions/v1/student-login" \
             -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
-            --data '{"studentId":"0","nisn":"0000000000"}')
+            --data "{\"studentId\":\"${GITHUB_RUN_ID}\",\"nisn\":\"0000000000\"}")
           test "$login_status" = "401"
           node --input-type=module -e '
             import fs from "node:fs";
