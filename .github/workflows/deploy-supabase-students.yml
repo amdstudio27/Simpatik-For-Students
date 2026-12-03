@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - supabase-student-login-exams
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,10 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --fetch-retries=2 --fetch-timeout=120000
       - name: Type-check
