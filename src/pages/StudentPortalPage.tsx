@@ -47,7 +47,7 @@ export const StudentPortalPage: React.FC = () => {
     nextUrl.searchParams.set('student', '1');
     window.history.pushState({}, '', nextUrl);
     setExamRoomId('');
-    setActiveMenu('dashboard');
+    setActiveMenu('ujian-form');
   };
 
   useEffect(() => {
