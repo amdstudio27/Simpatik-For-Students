@@ -5,7 +5,7 @@ import {
   Sparkles, NotebookPen, Wallet, ChartNoAxesCombined
 } from 'lucide-react';
 import { getClassDisplayName } from '../lib/classes';
-import { getStudentDirectory, loginStudent as loginWithSupabase, logoutStudent, restoreStudentSession, type StudentProfile } from '../lib/supabaseStudent';
+import { loginStudent as loginWithSupabase, logoutStudent, restoreStudentSession, type StudentProfile } from '../lib/supabaseStudent';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
 import { StudentSemesterExams } from './StudentSemesterExams';
 
@@ -22,8 +22,6 @@ const menuTitles: Record<StudentMenu, string> = {
 export const StudentPortalPage: React.FC = () => {
   const [view, setView] = useState<StudentView>('home');
   const [nisn, setNisn] = useState('');
-  const [studentOptions, setStudentOptions] = useState<Array<{id:string;name:string;className:string;classLevel:number}>>([]);
-  const [selectedStudentId, setSelectedStudentId] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [student, setStudent] = useState<StudentProfile | null>(null);
@@ -70,27 +68,13 @@ export const StudentPortalPage: React.FC = () => {
     return () => { alive = false; };
   }, []);
 
-  useEffect(() => {
-    if (view !== 'login' || studentOptions.length) return;
-    let alive = true;
-    void getStudentDirectory().then(rows => {
-      if (!alive) return;
-      setStudentOptions(rows);
-      if (rows.length) setSelectedStudentId(rows[0].id);
-    }).catch(error => {
-      if (alive) setMessage(error instanceof Error ? error.message : 'Daftar siswa belum dapat dimuat.');
-    });
-    return () => { alive = false; };
-  }, [view, studentOptions.length]);
-
   const loginStudent = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedStudentId) { setMessage('Pilih nama siswa terlebih dahulu.'); return; }
     const normalizedNisn = nisn.replace(/\D/g, '');
     if (!/^[0-9]{3,30}$/.test(normalizedNisn)) { setMessage('Masukkan NISN yang benar.'); return; }
     setBusy(true); setMessage('');
     try {
-      const result = await loginWithSupabase(selectedStudentId, normalizedNisn);
+      const result = await loginWithSupabase(normalizedNisn);
       setStudent(result.student); setStudentSession(true); setActiveMenu('dashboard');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Login belum berhasil. Periksa nama dan NISN.');
@@ -99,7 +83,7 @@ export const StudentPortalPage: React.FC = () => {
 
   const logout = () => {
     void logoutStudent();
-    setStudent(null); setStudentSession(false); setNisn(''); setSelectedStudentId('');
+    setStudent(null); setStudentSession(false); setNisn('');
   };
 
   if (studentSession && student) {
@@ -305,19 +289,13 @@ export const StudentPortalPage: React.FC = () => {
           <div className="mt-7 w-full rounded-3xl border border-[#c4d5ef] bg-white p-5 text-left text-slate-800 shadow-[0_16px_40px_rgba(3,24,66,0.22)] sm:p-6">
             <button type="button" onClick={() => { setMessage(''); setView('home'); }} aria-label="Kembali" className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-[#e8eff9] text-[#08387f]"><ArrowLeft size={18}/></button>
             <h2 className="text-lg font-extrabold text-[#08387f]">Masuk SIMPATIK</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-600">Pilih nama siswa, lalu masukkan NISN sebagai kata sandi.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">Masukkan NISN yang terdaftar untuk memverifikasi akun siswa.</p>
             <form onSubmit={loginStudent} className="mt-4 grid gap-3">
-              <label className="grid gap-1.5 text-sm font-bold text-[#08387f]">Nama Siswa
-                <select value={selectedStudentId} onChange={e=>setSelectedStudentId(e.target.value)} required className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100">
-                  <option value="">{studentOptions.length?'Pilih nama siswa':'Memuat daftar siswa…'}</option>
-                  {studentOptions.map(item=><option key={item.id} value={item.id}>{item.name} — {item.className}</option>)}
-                </select>
-              </label>
               <label className="grid gap-1.5 text-sm font-bold text-[#08387f]">NISN
                 <input value={nisn} onChange={e => setNisn(e.target.value.replace(/\D/g,'').slice(0,30))} inputMode="numeric" maxLength={30} required placeholder="Masukkan NISN" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-semibold text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/>
               </label>
               {message && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">{message}</p>}
-              <button type="submit" disabled={busy||!selectedStudentId} className="mt-1 rounded-xl bg-[#08387f] px-4 py-3.5 font-extrabold text-white shadow-md transition hover:bg-[#1857b6] disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Memverifikasi…' : 'Masuk'}</button>
+              <button type="submit" disabled={busy||nisn.trim().length<3} className="mt-1 rounded-xl bg-[#08387f] px-4 py-3.5 font-extrabold text-white shadow-md transition hover:bg-[#1857b6] disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Memverifikasi…' : 'Masuk'}</button>
             </form>
             <p className="mt-4 text-center text-[11px] font-medium text-slate-500">Sesi perangkat tetap tersimpan setelah login berhasil.</p>
           </div>
