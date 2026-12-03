@@ -90,7 +90,7 @@ export const StudentGoogleFormExams: React.FC<{
       const guardKey='simpatik_gform_guard_'+studentId+'_'+exam.id;
       let guard:any={};try{guard=JSON.parse(localStorage.getItem(guardKey)||'{}');}catch{guard={};}
       setSelectedId(exam.id);setParticipantCode(data.participantCode);setFormUrl(data.formUrl);
-      setStartedAt(Date.now());setLockUntil(Number(guard.lockUntil||0));setViolations(Number(guard.violations||0));onEnterExam(exam.id);
+      setStartedAt(new Date(data.startedAt||Date.now()).getTime());setLockUntil(Number(guard.lockUntil||0));setViolations(Number(guard.violations||0));onEnterExam(exam.id);
     }catch(e){setMessage(e instanceof Error?e.message:'Ujian belum dapat dibuka.');}
     finally{setBusy(false);}
   };
@@ -101,15 +101,14 @@ export const StudentGoogleFormExams: React.FC<{
     const onVisibility=()=>{
       if(document.visibilityState!=='hidden')return;
       const stamp=Date.now();
-      setLockUntil(current=>{
-        const next=Math.max(stamp,current)+Math.max(1,Number(selected.penaltyMinutes||3))*60000;
-        setViolations(count=>{const total=count+1;try{localStorage.setItem(guardKey,JSON.stringify({lockUntil:next,violations:total}));}catch{}return total;});
-        return next;
-      });
+      const next=Math.max(stamp,lockUntil)+Math.max(1,Number(selected.penaltyMinutes||3))*60000;
+      const total=violations+1;
+      setLockUntil(next);setViolations(total);
+      try{localStorage.setItem(guardKey,JSON.stringify({lockUntil:next,violations:total}));}catch{}
     };
     document.addEventListener('visibilitychange',onVisibility);
     return()=>document.removeEventListener('visibilitychange',onVisibility);
-  },[selected?.id,selected?.enablePenalty,participantCode,studentId]);
+  },[selected?.id,selected?.enablePenalty,selected?.penaltyMinutes,participantCode,studentId,lockUntil,violations]);
 
   const selectedBlocked=Boolean(selected?.control?.blocked);
   useEffect(()=>{if(selectedBlocked&&participantCode){setParticipantCode('');setFormUrl('');setMessage('Akses ujian dibatasi guru.');onExitExam();}},[selectedBlocked,participantCode,onExitExam]);
