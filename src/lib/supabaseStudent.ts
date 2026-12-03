@@ -31,8 +31,9 @@ export async function loginStudent(studentId: string, nisn: string) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.token_hash || !payload.student) throw new Error(payload.error || 'Nama siswa atau NISN tidak sesuai.');
-  const sessionData = await authRequest('/auth/v1/verify?token_hash=' + encodeURIComponent(payload.token_hash) + '&type=magiclink', { method: 'POST', body: '{}' });
-  const session: Session = { ...sessionData, expires_at: Date.now() + Number(sessionData.expires_in || 3600) * 1000 };
+  const sessionData = await authRequest('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'magiclink', token_hash: payload.token_hash }) });
+  const verifiedUser = await authRequest('/auth/v1/user', { headers: { Authorization: 'Bearer ' + sessionData.access_token } });
+  const session: Session = { ...sessionData, user: verifiedUser, expires_at: Date.now() + Number(sessionData.expires_in || 3600) * 1000 };
   if (!session.access_token || !session.refresh_token || session.user?.app_metadata?.peran !== 'siswa' || String(session.user?.app_metadata?.siswa_id) !== String(payload.student.id)) {
     throw new Error('Sesi siswa tidak dapat diverifikasi.');
   }
@@ -57,10 +58,9 @@ export async function restoreStudentSession(): Promise<{student:StudentProfile;s
     if (session.expires_at < Date.now() + 60000) {
       const refreshed = await authRequest('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: session.refresh_token }) });
       session = { ...refreshed, expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000 };
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    } else {
-      await authRequest('/auth/v1/user', { headers: { Authorization: 'Bearer ' + session.access_token } });
     }
+    session.user = await authRequest('/auth/v1/user', { headers: { Authorization: 'Bearer ' + session.access_token } });
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     if (session.user?.app_metadata?.peran !== 'siswa' || String(session.user?.app_metadata?.siswa_id) !== String(student.id)) return null;
     return { student, session };
   } catch (error) {
