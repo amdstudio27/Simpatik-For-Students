@@ -28,7 +28,7 @@ function makeRespondentUrl(raw:string, token:string, studentId:string, nisn:stri
     ];
     let tokenField=false;
     for(const item of markers) {
-      const key=Array.from(url.searchParams.keys()).find(k=>/^entry\\.\\d+$/.test(k)&&url.searchParams.get(k)===item.marker);
+      const key=Array.from(url.searchParams.keys()).find(k=>/^entry\.\d+$/.test(k)&&url.searchParams.get(k)===item.marker);
       if(key) {
         url.searchParams.set(key,item.value);
         if(item.marker==='SIMPATIK_TOKEN_PREFILL'||item.marker==='SIMPATIK_CODE_PREFILL') tokenField=true;
