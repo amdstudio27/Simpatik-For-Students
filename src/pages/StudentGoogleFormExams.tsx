@@ -49,6 +49,8 @@ export const StudentGoogleFormExams: React.FC<{
   const [participantCode,setParticipantCode]=useState('');
   const [formUrl,setFormUrl]=useState('');
   const [startedAt,setStartedAt]=useState(0);
+  const [lockUntil,setLockUntil]=useState(0);
+  const [violations,setViolations]=useState(0);
   const [now,setNow]=useState(Date.now());
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
@@ -57,6 +59,7 @@ export const StudentGoogleFormExams: React.FC<{
   const selected=exams.find(item=>item.id===selectedId);
   const selectedResult=selected?.result;
   const timeLeft=selected?.enableCountdown===false||!startedAt?Infinity:Math.max(0,startedAt+Math.max(1,selected?.duration||60)*60000-now);
+  const penaltyLeft=Math.max(0,lockUntil-now);
   const respondentUrl=useMemo(()=>formUrl&&participantCode?makeRespondentUrl(formUrl,participantCode,studentId,nisn,studentName,className):'',[formUrl,participantCode,studentId,nisn,studentName,className]);
 
   const load=async()=>{
@@ -84,11 +87,29 @@ export const StudentGoogleFormExams: React.FC<{
       const data=await studentFunction<any>('google-form-student',{action:'token',examId:exam.id});
       const url=makeRespondentUrl(data.formUrl,data.participantCode,studentId,nisn,studentName,className);
       if(!url){throw new Error('Tautan formulir belum memiliki kolom kode peserta SIMPATIK. Hubungi guru untuk memperbarui tautan formulir.');}
+      const guardKey='simpatik_gform_guard_'+studentId+'_'+exam.id;
+      let guard:any={};try{guard=JSON.parse(localStorage.getItem(guardKey)||'{}');}catch{guard={};}
       setSelectedId(exam.id);setParticipantCode(data.participantCode);setFormUrl(data.formUrl);
-      setStartedAt(Date.now());onEnterExam(exam.id);
+      setStartedAt(Date.now());setLockUntil(Number(guard.lockUntil||0));setViolations(Number(guard.violations||0));onEnterExam(exam.id);
     }catch(e){setMessage(e instanceof Error?e.message:'Ujian belum dapat dibuka.');}
     finally{setBusy(false);}
   };
+
+  useEffect(()=>{
+    if(!selected||!participantCode||!selected.enablePenalty)return;
+    const guardKey='simpatik_gform_guard_'+studentId+'_'+selected.id;
+    const onVisibility=()=>{
+      if(document.visibilityState!=='hidden')return;
+      const stamp=Date.now();
+      setLockUntil(current=>{
+        const next=Math.max(stamp,current)+Math.max(1,Number(selected.penaltyMinutes||3))*60000;
+        setViolations(count=>{const total=count+1;try{localStorage.setItem(guardKey,JSON.stringify({lockUntil:next,violations:total}));}catch{}return total;});
+        return next;
+      });
+    };
+    document.addEventListener('visibilitychange',onVisibility);
+    return()=>document.removeEventListener('visibilitychange',onVisibility);
+  },[selected?.id,selected?.enablePenalty,participantCode,studentId]);
 
   const selectedBlocked=Boolean(selected?.control?.blocked);
   useEffect(()=>{if(selectedBlocked&&participantCode){setParticipantCode('');setFormUrl('');setMessage('Akses ujian dibatasi guru.');onExitExam();}},[selectedBlocked,participantCode,onExitExam]);
@@ -100,7 +121,7 @@ export const StudentGoogleFormExams: React.FC<{
         {selected.enableCountdown!==false&&<span className="flex items-center gap-1 rounded-lg bg-white px-3 py-2 font-mono font-black text-blue-900"><Clock3 size={15}/>{formatTime(timeLeft)}</span>}
       </div>
       <div className="flex items-center gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800"><ShieldAlert size={16}/> Jangan tutup halaman sebelum mengirim jawaban pada Google Form.</div>
-      <iframe title={selected.title} src={respondentUrl} className="h-[78vh] min-h-[620px] w-full rounded-xl border border-slate-200 bg-white" allow="camera; microphone; fullscreen"/>
+      {penaltyLeft>0?<div className="flex min-h-[300px] flex-col items-center justify-center rounded-xl border border-amber-200 bg-amber-50 p-6 text-center"><ShieldAlert size={34} className="text-amber-700"/><h3 className="mt-3 font-black text-amber-900">Ujian dikunci sementara</h3><p className="mt-1 text-sm text-amber-800">Terdeteksi perpindahan aplikasi ({violations} kali). Tunggu {formatTime(penaltyLeft)} sebelum melanjutkan.</p></div>:<iframe title={selected.title} src={respondentUrl} className="h-[78vh] min-h-[620px] w-full rounded-xl border border-slate-200 bg-white" allow="camera; microphone; fullscreen"/>}
       <button onClick={()=>{setParticipantCode('');setFormUrl('');setSelectedId('');onExitExam();void load();}} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700">Kembali ke daftar ujian</button>
     </section>;
   }
