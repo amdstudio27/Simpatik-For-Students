@@ -91,9 +91,7 @@ function onSimpFormSubmit(event) {
     formId: formId,
     responseId: response.getId(),
     nisn: nisn,
-    participantCode: participantCode,
-    studentName: studentName,
-    className: className,
+    token: participantCode,
     score: score,
     total: total,
     submittedAt: response.getTimestamp().toISOString()
@@ -105,7 +103,7 @@ function onSimpFormSubmit(event) {
       const result = UrlFetchApp.fetch(webhookUrl, {
         method: 'post',
         contentType: 'application/json',
-        headers: { 'x-google-form-secret': secret },
+        headers: { 'x-simpatik-webhook-secret': secret },
         payload: JSON.stringify(payload),
         muteHttpExceptions: true
       });
