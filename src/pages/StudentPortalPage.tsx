@@ -2,22 +2,23 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Bell, BookOpen, ClipboardCheck,
   GraduationCap, KeyRound, LogOut, ShieldCheck, UserRound,
-  Sparkles, NotebookPen, Wallet, ChartNoAxesCombined
+  Sparkles, NotebookPen, Wallet, ChartNoAxesCombined, MessageSquareWarning
 } from 'lucide-react';
 import { getClassDisplayName } from '../lib/classes';
 import { loginStudent as loginWithSupabase, logoutStudent, restoreStudentSession, type StudentProfile } from '../lib/supabaseStudent';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
 import { StudentSemesterExams } from './StudentSemesterExams';
 import StudentBiodata from './StudentBiodata';
+import { StudentComplaints } from './StudentComplaints';
 
 type StudentView = 'home' | 'login';
-type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan';
+type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'pengaduan' | 'keamanan';
 
 const menuTitles: Record<StudentMenu, string> = {
   dashboard: 'Dashboard',
   profil: 'Profil', biodata: 'Biodata Siswa', tahsin: 'Tahsin',
   'bacaan-sholat': 'Bacaan Sholat', 'ujian-semester': 'Ujian Semester',
-  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', keamanan: 'Keamanan'
+  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', pengaduan: 'Pengaduan', keamanan: 'Keamanan'
 };
 
 export const StudentPortalPage: React.FC = () => {
@@ -93,6 +94,7 @@ export const StudentPortalPage: React.FC = () => {
     const activeLabel = menuTitles[activeMenu];
     const renderContent = () => {
       if (activeMenu === 'profil') return <StudentBiodata student={student} />;
+      if (activeMenu === 'pengaduan') return <StudentComplaints />;
       if (activeMenu === 'biodata') return (
         <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm sm:p-5">
           <h2 className="mb-4 font-extrabold text-slate-800">Identitas Siswa</h2>
@@ -176,6 +178,13 @@ export const StudentPortalPage: React.FC = () => {
               <ClipboardCheck size={29} className="shrink-0 text-[#164080]"/>
               <span className="flex-1 text-base font-extrabold">Lihat dan kerjakan Ujian</span>
               <ArrowRight size={27} className="shrink-0 text-[#164080]"/>
+            </button>
+          )}
+          {activeMenu === 'dashboard' && (
+            <button type="button" onClick={() => selectMenu('pengaduan')} className="mb-5 flex min-h-[64px] w-full items-center gap-3 rounded-[22px] border border-blue-200 bg-white px-4 text-left text-slate-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50">
+              <MessageSquareWarning size={27} className="shrink-0 text-[#164080]"/>
+              <span className="flex-1"><span className="block text-base font-extrabold">Pengaduan</span><span className="mt-0.5 block text-xs font-medium text-slate-500">Sampaikan laporan secara rahasia</span></span>
+              <ArrowRight size={25} className="shrink-0 text-[#164080]"/>
             </button>
           )}
           {activeMenu === 'dashboard' && (
