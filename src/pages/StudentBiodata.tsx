@@ -73,11 +73,10 @@ export default function StudentBiodata({ student }: Props) {
     setError('');
     setNotice('');
     try {
-      const payload: Partial<StudentBiodataRecord> = {};
-      fields.forEach(field => {
+      const payload = Object.fromEntries(fields.map(field => {
         const raw = draft[field.key];
-        (payload as Record<string, unknown>)[field.key] = raw === '' || raw === undefined ? null : raw;
-      });
+        return [field.key, raw === '' || raw === undefined ? null : raw];
+      })) as Partial<StudentBiodataRecord>;
       const result = await saveStudentBiodata(payload);
       setRecord(result.student);
       setDraft(Object.fromEntries(fields.map(field => [field.key, result.student[field.key] ?? ''])) as Partial<StudentBiodataRecord>);
