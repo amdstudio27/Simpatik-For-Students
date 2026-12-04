@@ -37,6 +37,26 @@ const fields: Field[] = [
 
 const allEditableFields = [...identityFields, ...fields];
 
+const preservedTerms: Record<string, string> = {
+  SMP: 'SMP', SD: 'SD', MI: 'MI', MTS: 'MTs', MA: 'MA', TK: 'TK',
+  NIS: 'NIS', NISN: 'NISN', NPSN: 'NPSN', RT: 'RT', RW: 'RW',
+  KK: 'KK', KTP: 'KTP', JLN: 'Jln.',
+};
+
+function formatTitleCase(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return '';
+  return String(value).trim().replace(/\s+/g, ' ').split(' ').map((word, index) => {
+    if (!word) return word;
+    return word.split('-').map(part => {
+      const key = part.replace(/[.,]/g, '').toLocaleUpperCase('id-ID');
+      if (preservedTerms[key]) return preservedTerms[key];
+      const lower = part.toLocaleLowerCase('id-ID');
+      if (index > 0 && ['di', 'ke', 'dari', 'dan', 'yang'].includes(lower)) return lower;
+      return lower.charAt(0).toLocaleUpperCase('id-ID') + lower.slice(1);
+    }).join('-');
+  }).join(' ');
+}
+
 function show(value: string | number | null | undefined) {
   if (value === null || value === undefined || String(value).trim() === '') return 'Belum diisi';
   return String(value);
@@ -116,10 +136,10 @@ export default function StudentBiodata({ student }: Props) {
 
   const inputClass = 'mt-2 w-full rounded-xl border border-[#d9e3f0] bg-[#f8faff] px-3.5 py-3 text-sm font-medium text-slate-800 outline-none transition focus:border-[#4777b7] focus:bg-white focus:ring-2 focus:ring-blue-100';
   const readRows = [
-    { label: 'Nama', value: record.nama },
+    { label: 'Nama', value: formatTitleCase(record.nama) },
     { label: 'NIS', value: record.nis },
     { label: 'NISN', value: record.nisn },
-    { label: 'Tempat Lahir', value: record.tempat_lahir },
+    { label: 'Tempat Lahir', value: formatTitleCase(record.tempat_lahir) },
     { label: 'Tanggal Lahir', value: formatDate(record.tanggal_lahir) },
     { label: 'Kelas Sekarang', value: record.kelas?.nama || student.className },
     ...fields.map(field => ({
@@ -128,7 +148,7 @@ export default function StudentBiodata({ student }: Props) {
         ? formatDate(record[field.key] as string | null)
         : field.key === 'jenis_kelamin'
           ? record.jenis_kelamin === 'L' ? 'Laki-laki' : record.jenis_kelamin === 'P' ? 'Perempuan' : null
-          : record[field.key] as string | number | null,
+          : ['no_hp', 'no_hp_wali', 'anak_ke'].includes(field.key) ? record[field.key] as string | number | null : formatTitleCase(record[field.key] as string | number | null),
     })),
   ];
 
@@ -155,7 +175,7 @@ export default function StudentBiodata({ student }: Props) {
         <div className="relative mx-auto flex h-28 w-28 items-center justify-center rounded-full border-4 border-white/90 bg-gradient-to-br from-[#d9eaff] to-[#9fc5f3] text-[#0b4a9b] shadow-lg ring-4 ring-white/15">
           <UserRound size={54} strokeWidth={1.6}/>
         </div>
-        <h2 className="relative mt-4 text-xl font-black tracking-tight">{record.nama || student.name}</h2>
+        <h2 className="relative mt-4 text-xl font-black tracking-tight">{formatTitleCase(record.nama || student.name)}</h2>
         <p className="relative mt-1 text-sm font-semibold text-blue-100">{record.kelas?.nama || student.className}</p>
         <p className="relative mt-3 text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">SIMPATIK FOR STUDENTS</p>
       </section>
