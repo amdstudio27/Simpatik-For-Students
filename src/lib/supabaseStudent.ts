@@ -133,7 +133,7 @@ export async function logoutStudent() {
 
 
 export type StudentBiodata = {
-  id: string;
+  id: number;
   nama: string;
   nis: string | null;
   nisn: string | null;
