@@ -1,6 +1,7 @@
 name: Deploy SIMPATIK visual preview
 
 on:
+  workflow_dispatch:
   # Disabled: this legacy workflow publishes the old Firebase-era app
   # to the same GitHub Pages site as the Supabase Students PWA.
   # Keep manual dispatch only for emergency diagnostics; production deploys
