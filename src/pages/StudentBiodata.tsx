@@ -45,7 +45,7 @@ const preservedTerms: Record<string, string> = {
 
 function formatTitleCase(value: string | number | null | undefined) {
   if (value === null || value === undefined) return '';
-  return String(value).trim().replace(/\\s+/g, ' ').split(' ').map((word, index) => {
+  return String(value).trim().replace(/\s+/g, ' ').split(' ').map((word, index) => {
     if (!word) return word;
     return word.split('-').map(part => {
       const key = part.replace(/[.,]/g, '').toLocaleUpperCase('id-ID');
