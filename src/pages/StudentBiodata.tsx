@@ -169,7 +169,7 @@ export default function StudentBiodata({ student }: Props) {
         <div className="px-4 sm:px-5">
           {!editing ? (
             <dl className="divide-y divide-[#edf1f6]">
-              {readRows.map((row, index) => (
+              {readRows.map(row => (
                 <div key={row.label} className="grid grid-cols-[minmax(112px,0.82fr)_minmax(0,1.18fr)] gap-3 py-3.5">
                   <dt className="text-xs font-medium leading-5 text-slate-500">{row.label}</dt>
                   <dd className="min-w-0 break-words text-left text-sm font-semibold leading-5 text-slate-800">{show(row.value)}</dd>
