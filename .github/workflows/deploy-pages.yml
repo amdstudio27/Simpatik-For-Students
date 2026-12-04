@@ -1,8 +1,11 @@
 name: Deploy SIMPATIK visual preview
 
 on:
-  push:
-    branches: [main, login-blue-glossy-20261120]
+  workflow_dispatch:
+  # Disabled: this legacy workflow publishes the old Firebase-era app
+  # to the same GitHub Pages site as the Supabase Students PWA.
+  # Keep manual dispatch only for emergency diagnostics; production deploys
+  # are owned by deploy-supabase-students.yml.
 
 permissions:
   contents: read
