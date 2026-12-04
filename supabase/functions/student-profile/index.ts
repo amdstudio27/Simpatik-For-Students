@@ -45,8 +45,9 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'Akses hanya untuk akun siswa yang terverifikasi.' }, 403);
   }
 
-  let body: { action?: unknown; biodata?: unknown };
+  let body: { action?: unknown; biodata?: unknown } | null;
   try { body = await req.json(); } catch { return json({ error: 'Permintaan tidak valid.' }, 400); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Permintaan tidak valid.' }, 400);
   const action = String(body.action || '');
   const readStudent = async () => {
     const { data, error } = await admin.from('siswa').select(columns).eq('id', studentId).eq('status', 'disetujui').maybeSingle();
