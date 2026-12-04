@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, LoaderCircle, Save, UserRound } from 'lucide-react';
+import { CheckCircle2, LoaderCircle, Pencil, Save, UserRound, X } from 'lucide-react';
 import { getStudentBiodata, saveStudentBiodata, type StudentBiodata as StudentBiodataRecord, type StudentProfile } from '../lib/supabaseStudent';
 
 type Props = { student: StudentProfile };
@@ -8,43 +8,57 @@ type EditableKey =
   | 'asal_sekolah' | 'tanggal_diterima' | 'nama_ayah' | 'nama_ibu' | 'alamat_orang_tua'
   | 'no_hp_wali' | 'pekerjaan_ayah' | 'pekerjaan_ibu' | 'nama_wali' | 'alamat_wali' | 'pekerjaan_wali';
 
-const identityFields: { key: EditableKey; label: string; type: 'date' | 'text' }[] = [
-  { key: 'tempat_lahir', label: 'Tempat Lahir', type: 'text' },
+type Field = { key: EditableKey; label: string; type?: 'date' | 'number' | 'select' | 'textarea' };
+
+const identityFields: Field[] = [
+  { key: 'tempat_lahir', label: 'Tempat Lahir' },
   { key: 'tanggal_lahir', label: 'Tanggal Lahir', type: 'date' },
 ];
 
-const fields: { key: EditableKey; label: string; type?: 'date' | 'number' | 'select' | 'textarea' }[] = [
-  { key: 'jenis_kelamin', label: '4. Jenis Kelamin', type: 'select' },
-  { key: 'agama', label: '5. Agama' },
-  { key: 'status_dalam_keluarga', label: '6. Status dalam Keluarga' },
-  { key: 'anak_ke', label: '7. Anak ke', type: 'number' },
-  { key: 'alamat', label: '8. Alamat Peserta Didik', type: 'textarea' },
-  { key: 'no_hp', label: '9. Nomor Telepon Rumah/HP' },
-  { key: 'asal_sekolah', label: '10. Sekolah/Madrasah Asal' },
-  { key: 'tanggal_diterima', label: '11. Diterima di Sekolah Ini · Pada Tanggal', type: 'date' },
-  { key: 'nama_ayah', label: '12a. Nama Ayah' },
-  { key: 'nama_ibu', label: '12b. Nama Ibu' },
-  { key: 'alamat_orang_tua', label: '13. Alamat Orang Tua', type: 'textarea' },
-  { key: 'no_hp_wali', label: '14. Nomor Telepon Rumah/HP Orang Tua/Wali' },
-  { key: 'pekerjaan_ayah', label: '15a. Pekerjaan Ayah' },
-  { key: 'pekerjaan_ibu', label: '15b. Pekerjaan Ibu' },
-  { key: 'nama_wali', label: '16. Nama Wali Peserta Didik' },
-  { key: 'alamat_wali', label: '17. Alamat Wali Peserta Didik', type: 'textarea' },
-  { key: 'pekerjaan_wali', label: '18. Pekerjaan Wali Peserta Didik' },
+const fields: Field[] = [
+  { key: 'jenis_kelamin', label: 'Jenis Kelamin', type: 'select' },
+  { key: 'agama', label: 'Agama' },
+  { key: 'status_dalam_keluarga', label: 'Status dalam Keluarga' },
+  { key: 'anak_ke', label: 'Anak ke', type: 'number' },
+  { key: 'alamat', label: 'Alamat Peserta Didik', type: 'textarea' },
+  { key: 'no_hp', label: 'Nomor Telepon Rumah/HP' },
+  { key: 'asal_sekolah', label: 'Sekolah/Madrasah Asal' },
+  { key: 'tanggal_diterima', label: 'Tanggal Diterima di Sekolah Ini', type: 'date' },
+  { key: 'nama_ayah', label: 'Nama Ayah' },
+  { key: 'nama_ibu', label: 'Nama Ibu' },
+  { key: 'alamat_orang_tua', label: 'Alamat Orang Tua', type: 'textarea' },
+  { key: 'no_hp_wali', label: 'Nomor Telepon Orang Tua/Wali' },
+  { key: 'pekerjaan_ayah', label: 'Pekerjaan Ayah' },
+  { key: 'pekerjaan_ibu', label: 'Pekerjaan Ibu' },
+  { key: 'nama_wali', label: 'Nama Wali Peserta Didik' },
+  { key: 'alamat_wali', label: 'Alamat Wali Peserta Didik', type: 'textarea' },
+  { key: 'pekerjaan_wali', label: 'Pekerjaan Wali Peserta Didik' },
 ];
+
+const allEditableFields = [...identityFields, ...fields];
 
 function show(value: string | number | null | undefined) {
   if (value === null || value === undefined || String(value).trim() === '') return 'Belum diisi';
   return String(value);
 }
 
+function formatDate(value: string | null | undefined) {
+  if (!value) return 'Belum diisi';
+  const [year, month, day] = value.slice(0, 10).split('-');
+  return year && month && day ? day + '/' + month + '/' + year : value;
+}
+
 export default function StudentBiodata({ student }: Props) {
   const [record, setRecord] = useState<StudentBiodataRecord | null>(null);
   const [draft, setDraft] = useState<Partial<StudentBiodataRecord>>({});
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  const makeDraft = (source: StudentBiodataRecord) =>
+    Object.fromEntries(allEditableFields.map(field => [field.key, source[field.key] ?? ''])) as Partial<StudentBiodataRecord>;
 
   const load = async () => {
     setLoading(true);
@@ -52,7 +66,8 @@ export default function StudentBiodata({ student }: Props) {
     try {
       const result = await getStudentBiodata();
       setRecord(result.student);
-      setDraft(Object.fromEntries([...identityFields, ...fields].map(field => [field.key, result.student[field.key] ?? ''])) as Partial<StudentBiodataRecord>);
+      setDraft(makeDraft(result.student));
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Biodata belum dapat dimuat.');
     } finally {
@@ -67,20 +82,28 @@ export default function StudentBiodata({ student }: Props) {
     setNotice('');
   };
 
+  const cancelEdit = () => {
+    if (record) setDraft(makeDraft(record));
+    setEditing(false);
+    setError('');
+    setNotice('');
+  };
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const payload = Object.fromEntries([...identityFields, ...fields].map(field => {
+      const payload = Object.fromEntries(allEditableFields.map(field => {
         const raw = draft[field.key];
         return [field.key, raw === '' || raw === undefined ? null : raw];
       })) as Partial<StudentBiodataRecord>;
       const result = await saveStudentBiodata(payload);
       setRecord(result.student);
-      setDraft(Object.fromEntries([...identityFields, ...fields].map(field => [field.key, result.student[field.key] ?? ''])) as Partial<StudentBiodataRecord>);
-      setNotice('Biodata berhasil disimpan ke Supabase.');
+      setDraft(makeDraft(result.student));
+      setEditing(false);
+      setNotice('Perubahan biodata berhasil disimpan.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Biodata belum berhasil disimpan.');
     } finally {
@@ -88,45 +111,104 @@ export default function StudentBiodata({ student }: Props) {
     }
   };
 
-  if (loading) return <div className="flex min-h-48 items-center justify-center gap-2 rounded-2xl border border-[#d9e1ee] bg-white text-sm font-semibold text-slate-500"><LoaderCircle className="animate-spin" size={18}/> Memuat biodata dari Supabase…</div>;
+  if (loading) return <div className="flex min-h-48 items-center justify-center gap-2 rounded-2xl border border-[#d9e1ee] bg-white text-sm font-semibold text-slate-500"><LoaderCircle className="animate-spin" size={18}/> Memuat biodata terbaru…</div>;
   if (!record) return <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5"><p className="text-sm text-rose-700">{error || 'Biodata belum tersedia.'}</p><button type="button" onClick={() => void load()} className="mt-3 rounded-xl bg-[#08387f] px-4 py-2.5 text-sm font-bold text-white">Coba lagi</button></section>;
 
-  const inputClass = 'mt-1.5 w-full rounded-xl border border-[#d9e1ee] bg-white px-3.5 py-3 text-sm font-medium text-slate-800 outline-none transition focus:border-[#4777b7] focus:ring-2 focus:ring-blue-100';
-  const identity = [
-    ['Nama Lengkap', record.nama],
-    ['NIS', record.nis],
-    ['NISN', record.nisn],
+  const inputClass = 'mt-2 w-full rounded-xl border border-[#d9e3f0] bg-[#f8faff] px-3.5 py-3 text-sm font-medium text-slate-800 outline-none transition focus:border-[#4777b7] focus:bg-white focus:ring-2 focus:ring-blue-100';
+  const readRows = [
+    { label: 'Nama', value: record.nama },
+    { label: 'NIS', value: record.nis },
+    { label: 'NISN', value: record.nisn },
+    { label: 'Tempat Lahir', value: record.tempat_lahir },
+    { label: 'Tanggal Lahir', value: formatDate(record.tanggal_lahir) },
+    { label: 'Kelas Sekarang', value: record.kelas?.nama || student.className },
+    ...fields.map(field => ({
+      label: field.label,
+      value: field.key === 'tanggal_diterima'
+        ? formatDate(record[field.key] as string | null)
+        : field.key === 'jenis_kelamin'
+          ? record.jenis_kelamin === 'L' ? 'Laki-laki' : record.jenis_kelamin === 'P' ? 'Perempuan' : null
+          : record[field.key] as string | number | null,
+    })),
   ];
 
+  const renderField = (field: Field) => (
+    <label key={field.key} className="block min-w-0 text-xs font-bold text-slate-600">
+      {field.label}
+      {field.type === 'select' ? (
+        <select value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass}>
+          <option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option>
+        </select>
+      ) : field.type === 'textarea' ? (
+        <textarea rows={2} value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass + ' resize-y'} placeholder="Isi data di sini"/>
+      ) : (
+        <input type={field.type || 'text'} min={field.type === 'number' ? 1 : undefined} value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Isi data di sini"/>
+      )}
+    </label>
+  );
+
   return (
-    <form onSubmit={save} className="grid gap-4">
-      <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-4 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#e3ebf7] text-[#08387f]"><UserRound size={23}/></span>
-          <div><h2 className="font-extrabold text-slate-800">Identitas Siswa</h2><p className="text-xs text-slate-500">Data identitas utama pada Rapor</p></div>
+    <div className="grid gap-4">
+      <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#0b4ca4] via-[#08387f] to-[#062b61] px-5 py-7 text-center text-white shadow-[0_12px_28px_rgba(8,56,127,0.2)]">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[24px] border-white/10"/>
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -left-12 h-44 w-44 rounded-full bg-cyan-300/10"/>
+        <div className="relative mx-auto flex h-28 w-28 items-center justify-center rounded-full border-4 border-white/90 bg-gradient-to-br from-[#d9eaff] to-[#9fc5f3] text-[#0b4a9b] shadow-lg ring-4 ring-white/15">
+          <UserRound size={54} strokeWidth={1.6}/>
         </div>
-        <dl className="grid gap-x-5 sm:grid-cols-2">
-          {identity.map(([label, value]) => <div key={label} className="flex items-start justify-between gap-3 border-t border-[#edf0f5] py-3"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="max-w-[62%] text-right text-sm font-bold text-slate-800">{show(value)}</dd></div>)}
-          {identityFields.map(field => <label key={field.key} className="block border-t border-[#edf0f5] py-3 text-xs font-medium text-slate-500">{field.label}<input type={field.type} value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Belum diisi"/></label>)}
-          <div className="flex items-start justify-between gap-3 border-t border-[#edf0f5] py-3"><dt className="text-xs font-medium text-slate-500">Kelas Sekarang</dt><dd className="text-right text-sm font-bold text-slate-800">{show(record.kelas?.nama || student.className)}</dd></div>
-        </dl>
+        <h2 className="relative mt-4 text-xl font-black tracking-tight">{record.nama || student.name}</h2>
+        <p className="relative mt-1 text-sm font-semibold text-blue-100">{record.kelas?.nama || student.className}</p>
+        <p className="relative mt-3 text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">SIMPATIK FOR STUDENTS</p>
       </section>
 
-      <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-4"><h2 className="font-extrabold text-slate-800">Biodata untuk Rapor</h2><p className="mt-1 text-xs leading-5 text-slate-500">Lengkapi data yang masih kosong. Data yang disimpan akan digunakan pada halaman “Keterangan tentang Diri Peserta Didik” di Rapor.</p></div>
-        <div className="mb-4 rounded-xl bg-[#f5f7fb] px-3.5 py-3 text-xs text-slate-600"><span className="font-bold text-slate-700">11. Diterima di Sekolah Ini · Di Kelas:</span> <span className="font-semibold text-slate-800">{show(record.kelas?.nama)}</span></div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {fields.map(field => <label key={field.key} className={'block text-xs font-bold text-slate-600 ' + (field.type === 'textarea' ? 'sm:col-span-2' : '')}>
-            {field.label}
-            {field.type === 'select' ? <select value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass}><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
-              : field.type === 'textarea' ? <textarea rows={2} value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass + ' resize-y'} placeholder="Belum diisi"/>
-              : <input type={field.type || 'text'} min={field.type === 'number' ? 1 : undefined} value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Belum diisi"/>}
-          </label>)}
+      <form onSubmit={save} className="overflow-hidden rounded-[24px] border border-[#dbe5f1] bg-white shadow-[0_5px_20px_rgba(15,43,82,0.06)]">
+        <div className="border-b border-[#edf1f6] px-4 py-4 sm:px-5">
+          <h2 className="text-base font-extrabold text-slate-800">Identitas dan Biodata Siswa</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">Informasi siswa untuk keperluan administrasi dan pengisian rapor.</p>
         </div>
-        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-700">{error}</p>}
-        {notice && <p role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"><CheckCircle2 size={16}/>{notice}</p>}
-        <button type="submit" disabled={saving} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#08387f] px-4 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#1857b6] disabled:cursor-not-allowed disabled:opacity-60"><Save size={17}/>{saving ? 'Menyimpan…' : 'Simpan Biodata'}</button>
-      </section>
-    </form>
+
+        <div className="px-4 sm:px-5">
+          {!editing ? (
+            <dl className="divide-y divide-[#edf1f6]">
+              {readRows.map(row => (
+                <div key={row.label} className="grid grid-cols-[minmax(112px,0.82fr)_minmax(0,1.18fr)] gap-3 py-3.5">
+                  <dt className="text-xs font-medium leading-5 text-slate-500">{row.label}</dt>
+                  <dd className="min-w-0 break-words text-left text-sm font-semibold leading-5 text-slate-800">{show(row.value)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-[minmax(112px,0.82fr)_minmax(0,1.18fr)] gap-3 border-b border-[#edf1f6] pb-4">
+                <span className="text-xs font-medium text-slate-500">Nama</span><span className="break-words text-left text-sm font-bold text-slate-800">{show(record.nama)}</span>
+                <span className="text-xs font-medium text-slate-500">NIS</span><span className="break-words text-left text-sm font-bold text-slate-800">{show(record.nis)}</span>
+                <span className="text-xs font-medium text-slate-500">NISN</span><span className="break-words text-left text-sm font-bold text-slate-800">{show(record.nisn)}</span>
+                <span className="text-xs font-medium text-slate-500">Kelas Sekarang</span><span className="break-words text-left text-sm font-bold text-slate-800">{show(record.kelas?.nama || student.className)}</span>
+              </div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#164b91]">Identitas diri</h3>
+              <div className="grid gap-4 sm:grid-cols-2">{identityFields.map(renderField)}</div>
+              <h3 className="border-t border-[#edf1f6] pt-4 text-xs font-extrabold uppercase tracking-wider text-[#164b91]">Biodata untuk rapor</h3>
+              <div className="rounded-xl bg-[#f3f7fd] px-3.5 py-3 text-xs leading-5 text-slate-600">Kelas penerimaan mengikuti data kelas siswa yang tercatat di sekolah: <strong className="text-slate-800">{show(record.kelas?.nama)}</strong>.</div>
+              <div className="grid gap-4 sm:grid-cols-2">{fields.map(renderField)}</div>
+            </div>
+          )}
+        </div>
+
+        {error && <p role="alert" className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-700 sm:mx-5">{error}</p>}
+        {notice && <p role="status" className="mx-4 mb-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 sm:mx-5"><CheckCircle2 size={16}/>{notice}</p>}
+
+        <div className="border-t border-[#edf1f6] bg-[#fbfcfe] p-4 sm:px-5">
+          {!editing ? (
+            <button type="button" onClick={() => { setEditing(true); setNotice(''); setError(''); }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#083f8e] px-4 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-900/10 transition hover:bg-[#1556ae]">
+              <Pencil size={17}/> Edit Data Siswa
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={cancelEdit} disabled={saving} className="flex items-center justify-center gap-2 rounded-xl border border-[#d6e0ed] bg-white px-3 py-3.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"><X size={17}/> Batal</button>
+              <button type="submit" disabled={saving} className="flex items-center justify-center gap-2 rounded-xl bg-[#083f8e] px-3 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-900/10 transition hover:bg-[#1556ae] disabled:cursor-not-allowed disabled:opacity-60"><Save size={17}/>{saving ? 'Menyimpan…' : 'Simpan Perubahan'}</button>
+            </div>
+          )}
+        </div>
+      </form>
+    </div>
   );
 }
