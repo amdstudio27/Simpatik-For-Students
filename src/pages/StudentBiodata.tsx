@@ -212,8 +212,8 @@ export default function StudentBiodata({ student }: Props) {
         </>
       ) : field.key === 'alamat' || field.key === 'alamat_orang_tua' ? (
         <>
-          <input type="text" list="student-address-suggestions" autoComplete="off" value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Ketik jalan, dusun, desa/kelurahan, kecamatan"/>
-          <datalist id="student-address-suggestions">{addressSuggestions.map(address => <option key={address} value={address}/>)}</datalist>
+          <input type="text" list={`student-address-suggestions-${field.key}`} autoComplete="off" value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Ketik jalan, dusun, desa/kelurahan, kecamatan"/>
+          <datalist id={`student-address-suggestions-${field.key}`}>{addressSuggestions.map(address => <option key={address} value={address}/>)}</datalist>
           <span className="mt-1 block font-normal text-slate-400">Saran wilayah hanya membantu penulisan. Tambahkan detail jalan/nomor rumah; alamat tetap dapat diketik sendiri.</span>
         </>
       ) : field.type === 'textarea' ? (
