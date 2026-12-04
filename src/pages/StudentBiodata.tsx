@@ -16,7 +16,7 @@ const fields: { key: EditableKey; label: string; type?: 'date' | 'number' | 'sel
   { key: 'alamat', label: '8. Alamat Peserta Didik', type: 'textarea' },
   { key: 'no_hp', label: '9. Nomor Telepon Rumah/HP' },
   { key: 'asal_sekolah', label: '10. Sekolah/Madrasah Asal' },
-  { key: 'tanggal_diterima', label: '11. Tanggal Diterima di Sekolah Ini', type: 'date' },
+  { key: 'tanggal_diterima', label: '11. Diterima di Sekolah Ini · Pada Tanggal', type: 'date' },
   { key: 'nama_ayah', label: '12a. Nama Ayah' },
   { key: 'nama_ibu', label: '12b. Nama Ibu' },
   { key: 'alamat_orang_tua', label: '13. Alamat Orang Tua', type: 'textarea' },
@@ -116,6 +116,7 @@ export default function StudentBiodata({ student }: Props) {
 
       <form onSubmit={save} className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-4"><h2 className="font-extrabold text-slate-800">Biodata untuk Rapor</h2><p className="mt-1 text-xs leading-5 text-slate-500">Lengkapi data yang masih kosong. Data yang disimpan akan digunakan pada halaman “Keterangan tentang Diri Peserta Didik” di Rapor.</p></div>
+        <div className="mb-4 rounded-xl bg-[#f5f7fb] px-3.5 py-3 text-xs text-slate-600"><span className="font-bold text-slate-700">11. Diterima di Sekolah Ini · Di Kelas:</span> <span className="font-semibold text-slate-800">{show(record.kelas?.nama)}</span></div>
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map(field => <label key={field.key} className={'block text-xs font-bold text-slate-600 ' + (field.type === 'textarea' ? 'sm:col-span-2' : '')}>
             {field.label}
