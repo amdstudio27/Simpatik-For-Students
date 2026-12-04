@@ -57,6 +57,51 @@ function formatTitleCase(value: string | number | null | undefined) {
   }).join(' ');
 }
 
+const schoolSuggestions = [
+  'UPTD SDN 80 Kuri Lompo',
+  'UPTD SDN 79 Mambue',
+  'UPTD SDN 137 Inpres Kaemba',
+  'UPTD SDN 37 Panaikang',
+  'UPTD SDN 15 Jawi-Jawi',
+  'UPTD SDN 132 Inpres Lalang Tedong',
+  'UPTD SDN 99 Kadieng',
+  'UPTD SDN 232 Inpres Marusu',
+  'UPTD SDN 5 Barandasi',
+  'SD Negeri 180 Bentenge',
+  'UPTD SDN 103 Inpres Hasanuddin',
+  'UPTD SDN 180 Pappandangan',
+  'UPTD SDN 105 Inpres Alatengae',
+  'UPT SDN 20 Mandalle',
+  'SD Islam Terpadu Permata Papua',
+  'UPTD SDN 22 Maros',
+  'SD Negeri Beringin Gosowong',
+  'UPTD SDN 192 Inpres Takkalasi',
+  'SD Islam Terpadu Al Ishlah',
+  'UPTD SDN 234 Barambang II',
+  'UPTD SDN 221 Inpres Rammang-Rammang',
+  'UPTD SDN 95 Abbekae',
+  'UPT SD Negeri 131 Inpres Batu-Batu',
+  'SD Negeri 21 Kota Ternate',
+  'UPTD SDN 194 Inpres Sossoe',
+  'UPTD SDN 82 Pattene',
+  'SDI Bait Qurany Nurul Anwar',
+  'SDN Dermaga',
+];
+
+const addressSuggestions = [
+  'Jl. Pattene, Dusun Kuri Lompo, Desa Nisombalia, Kec. Marusu, Kab. Maros',
+  'Mambue, Desa Nisombalia, Kec. Marusu, Kab. Maros',
+  'Tala-tala, Desa Nisombalia, Kec. Marusu, Kab. Maros',
+  'Tanetea, Desa Nisombalia, Kec. Marusu, Kab. Maros',
+  'Kaemba Jaya, Desa Pabentengan, Kec. Marusu, Kab. Maros',
+  'Dusun Campagaya, Desa Tupabbiring, Kab. Maros',
+  'Lingkungan Panaikang, Kel. Pallantikang, Kec. Maros Baru, Kab. Maros',
+  'Taroada, Kec. Turikale, Kab. Maros',
+  'Hasanuddin, Kec. Mandai, Kab. Maros',
+  'Minasa Baji, Kec. Bantimurung, Kab. Maros',
+  'Pabentengan, Kec. Marusu, Kab. Maros',
+];
+
 function show(value: string | number | null | undefined) {
   if (value === null || value === undefined || String(value).trim() === '') return 'Belum diisi';
   return String(value);
@@ -159,6 +204,18 @@ export default function StudentBiodata({ student }: Props) {
         <select value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass}>
           <option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option>
         </select>
+      ) : field.key === 'asal_sekolah' ? (
+        <>
+          <input type="text" list="student-school-suggestions" autoComplete="off" value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Ketik nama sekolah asal"/>
+          <datalist id="student-school-suggestions">{schoolSuggestions.map(name => <option key={name} value={name}/>)}</datalist>
+          <span className="mt-1 block font-normal text-slate-400">Pilih nama dari saran atau ketik nama sekolah lain jika belum tersedia.</span>
+        </>
+      ) : field.key === 'alamat' || field.key === 'alamat_orang_tua' ? (
+        <>
+          <input type="text" list={`student-address-suggestions-${field.key}`} autoComplete="off" value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass} placeholder="Ketik jalan, dusun, desa/kelurahan, kecamatan"/>
+          <datalist id={`student-address-suggestions-${field.key}`}>{addressSuggestions.map(address => <option key={address} value={address}/>)}</datalist>
+          <span className="mt-1 block font-normal text-slate-400">Saran wilayah hanya membantu penulisan. Tambahkan detail jalan/nomor rumah; alamat tetap dapat diketik sendiri.</span>
+        </>
       ) : field.type === 'textarea' ? (
         <textarea rows={2} value={String(draft[field.key] ?? '')} onChange={event => change(field.key, event.target.value)} className={inputClass + ' resize-y'} placeholder="Isi data di sini"/>
       ) : (
