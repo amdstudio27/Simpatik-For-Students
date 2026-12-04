@@ -130,3 +130,39 @@ export async function logoutStudent() {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('simpatik_student_identity');
 }
+
+
+export type StudentBiodata = {
+  id: string;
+  nama: string;
+  nis: string | null;
+  nisn: string | null;
+  tempat_lahir: string | null;
+  tanggal_lahir: string | null;
+  jenis_kelamin: string | null;
+  agama: string | null;
+  status_dalam_keluarga: string | null;
+  anak_ke: number | null;
+  alamat: string | null;
+  no_hp: string | null;
+  asal_sekolah: string | null;
+  tanggal_diterima: string | null;
+  nama_ayah: string | null;
+  nama_ibu: string | null;
+  alamat_orang_tua: string | null;
+  no_hp_wali: string | null;
+  pekerjaan_ayah: string | null;
+  pekerjaan_ibu: string | null;
+  nama_wali: string | null;
+  alamat_wali: string | null;
+  pekerjaan_wali: string | null;
+  kelas: { nama: string; tingkat: number } | null;
+};
+
+export async function getStudentBiodata() {
+  return studentFunction<{ student: StudentBiodata }>('student-profile', { action: 'get' });
+}
+
+export async function saveStudentBiodata(biodata: Partial<StudentBiodata>) {
+  return studentFunction<{ student: StudentBiodata }>('student-profile', { action: 'save', biodata });
+}
