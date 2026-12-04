@@ -1,9 +1,13 @@
 name: Validate Supabase student PWA
 on:
   push:
-    branches: [supabase-student-login-exams]
+    branches:
+      - supabase-student-login-exams
+      - 'fix/**'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - supabase-student-login-exams
     paths:
       - 'src/**'
       - 'package.json'
@@ -21,8 +25,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: supabase-student-login-exams
       - uses: actions/setup-node@v4
         with:
           node-version: 24.12.0
