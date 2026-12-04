@@ -11,12 +11,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const columns = 'id,nama,nis,nisn,tempat_lahir,tanggal_lahir,jenis_kelamin,agama,status_dalam_keluarga,anak_ke,alamat,no_hp,asal_sekolah,tanggal_diterima,nama_ayah,nama_ibu,alamat_orang_tua,no_hp_wali,pekerjaan_ayah,pekerjaan_ibu,nama_wali,alamat_wali,pekerjaan_wali,kelas:kelas(nama,tingkat)';
 const editable = new Set([
-  'jenis_kelamin', 'agama', 'status_dalam_keluarga', 'anak_ke', 'alamat', 'no_hp',
+  'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin', 'agama', 'status_dalam_keluarga', 'anak_ke', 'alamat', 'no_hp',
   'asal_sekolah', 'tanggal_diterima', 'nama_ayah', 'nama_ibu', 'alamat_orang_tua',
   'no_hp_wali', 'pekerjaan_ayah', 'pekerjaan_ibu', 'nama_wali', 'alamat_wali', 'pekerjaan_wali',
 ]);
 const textFields = new Set([
-  'agama', 'status_dalam_keluarga', 'alamat', 'no_hp', 'asal_sekolah', 'nama_ayah', 'nama_ibu',
+  'tempat_lahir', 'agama', 'status_dalam_keluarga', 'alamat', 'no_hp', 'asal_sekolah', 'nama_ayah', 'nama_ibu',
   'alamat_orang_tua', 'no_hp_wali', 'pekerjaan_ayah', 'pekerjaan_ibu', 'nama_wali', 'alamat_wali', 'pekerjaan_wali',
 ]);
 
@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
           if (!Number.isInteger(parsed) || parsed < 1 || parsed > 99) throw new Error('Isian anak ke harus berupa angka yang benar.');
           patch[key] = parsed;
         }
-      } else if (key === 'tanggal_diterima') {
+      } else if (key === 'tanggal_diterima' || key === 'tanggal_lahir') {
         patch[key] = validateDate(raw);
       } else if (textFields.has(key)) {
         if (raw !== null && typeof raw !== 'string') throw new Error('Format biodata tidak valid.');
