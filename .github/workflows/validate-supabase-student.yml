@@ -1,9 +1,13 @@
 name: Validate Supabase student PWA
 on:
   push:
-    branches: [supabase-student-login-exams]
+    branches:
+      - supabase-student-login-exams
+      - 'fix/**'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - supabase-student-login-exams
     paths:
       - 'src/**'
       - 'package.json'
@@ -21,13 +25,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: supabase-student-login-exams
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+          node-version: 24.12.0
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Install dependencies from committed lockfile
+        run: bun install --frozen-lockfile
       - name: TypeScript validation
         run: npm run lint
       - name: Production build

@@ -299,14 +299,16 @@ export default function StudentBiodata({ student }: Props) {
 
         <div className="border-t border-[#edf1f6] bg-[#fbfcfe] p-4 sm:px-5">
           {!editing ? (
-            <button type="button" disabled={!detailsReady || syncing} onClick={() => { setEditing(true); setNotice(''); setError(''); }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#083f8e] px-4 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-900/10 transition hover:bg-[#1556ae] disabled:cursor-not-allowed disabled:opacity-50">
-              <Pencil size={17}/> Edit Data Siswa
-            </button>
-            {!detailsReady && !syncing && (
-              <button type="button" onClick={() => void load()} className="mt-3 w-full rounded-xl border border-[#d6e0ed] bg-white px-4 py-3 text-sm font-bold text-[#164b91] transition hover:bg-slate-50">
-                Coba sinkronkan biodata lengkap
+            <>
+              <button type="button" disabled={!detailsReady || syncing} onClick={() => { setEditing(true); setNotice(''); setError(''); }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#083f8e] px-4 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-900/10 transition hover:bg-[#1556ae] disabled:cursor-not-allowed disabled:opacity-50">
+                <Pencil size={17}/> Edit Data Siswa
               </button>
-            )}
+              {!detailsReady && !syncing && (
+                <button type="button" onClick={() => void load()} className="mt-3 w-full rounded-xl border border-[#d6e0ed] bg-white px-4 py-3 text-sm font-bold text-[#164b91] transition hover:bg-slate-50">
+                  Coba sinkronkan biodata lengkap
+                </button>
+              )}
+            </>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <button type="button" onClick={cancelEdit} disabled={saving} className="flex items-center justify-center gap-2 rounded-xl border border-[#d6e0ed] bg-white px-3 py-3.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"><X size={17}/> Batal</button>
