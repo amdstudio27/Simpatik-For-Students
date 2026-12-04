@@ -77,3 +77,9 @@ jobs:
             -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" --data '{"action":"get"}')
           test "$profile_status" = "401"
           echo "student-profile: permintaan tanpa sesi siswa ditolak."
+
+          complaint_status=$(curl --silent --show-error -o /tmp/student-complaint-unauth.json -w "%{http_code}" \
+            -X POST "$SUPABASE_URL/functions/v1/student-complaint" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" --data '{"action":"submit"}')
+          test "$complaint_status" = "401"
+          echo "student-complaint: permintaan tanpa sesi siswa ditolak."
