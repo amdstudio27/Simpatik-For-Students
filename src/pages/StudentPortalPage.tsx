@@ -8,6 +8,7 @@ import { getClassDisplayName } from '../lib/classes';
 import { loginStudent as loginWithSupabase, logoutStudent, restoreStudentSession, type StudentProfile } from '../lib/supabaseStudent';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
 import { StudentSemesterExams } from './StudentSemesterExams';
+import StudentBiodata from './StudentBiodata';
 
 type StudentView = 'home' | 'login';
 type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan';
@@ -91,25 +92,7 @@ export const StudentPortalPage: React.FC = () => {
     const selectMenu = (id: StudentMenu) => { setActiveMenu(id); };
     const activeLabel = menuTitles[activeMenu];
     const renderContent = () => {
-      if (activeMenu === 'profil') return (
-        <div className="grid gap-4">
-          <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
-            <div className="flex flex-col items-center text-center">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#e3ebf7] text-[#08387f]"><UserRound size={38}/></div>
-              <h2 className="mt-3 text-xl font-black text-slate-800">{student.name}</h2>
-              <p className="mt-1 text-sm font-semibold text-[#08387f]">Kelas {getClassDisplayName(student.className) || student.className}</p>
-              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e3ebf7] px-3 py-1.5 text-xs font-bold text-[#08387f]"><span className="h-1.5 w-1.5 rounded-full bg-[#0b408f]"/> Akun Aktif</span>
-            </div>
-          </section>
-          <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm">
-            <h3 className="font-extrabold text-slate-800">Ringkasan Akun</h3>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[#f5f7fb] p-3"><p className="text-xs text-slate-500">Status</p><p className="mt-1 font-bold text-[#08387f]">Aktif</p></div>
-              <div className="rounded-xl bg-[#f5f7fb] p-3"><p className="text-xs text-slate-500">Kelas</p><p className="mt-1 font-bold text-slate-800">{student.className}</p></div>
-            </div>
-          </section>
-        </div>
-      );
+      if (activeMenu === 'profil') return <StudentBiodata student={student} />;
       if (activeMenu === 'biodata') return (
         <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm sm:p-5">
           <h2 className="mb-4 font-extrabold text-slate-800">Identitas Siswa</h2>
