@@ -19,7 +19,7 @@ export default defineConfig(() => ({
         'icons/simpatik-for-students-new.png',
       ],
       workbox: {
-        cacheId: 'simpatik-students-supabase-v3',
+        cacheId: 'simpatik-students-supabase-v4',
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff,woff2}'],
       },
