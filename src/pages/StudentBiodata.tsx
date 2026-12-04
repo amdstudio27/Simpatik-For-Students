@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, LoaderCircle, Save, UserRound } from 'lucide-react';
-import { getClassDisplayName } from '../lib/classes';
 import { getStudentBiodata, saveStudentBiodata, type StudentBiodata as StudentBiodataRecord, type StudentProfile } from '../lib/supabaseStudent';
 
 type Props = { student: StudentProfile };
