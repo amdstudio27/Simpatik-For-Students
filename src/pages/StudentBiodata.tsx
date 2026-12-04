@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, LoaderCircle, Pencil, Save, UserRound, X } from 'lucide-react';
+import { CheckCircle2, Pencil, Save, UserRound, X } from 'lucide-react';
 import { getStudentBiodata, saveStudentBiodata, type StudentBiodata as StudentBiodataRecord, type StudentProfile } from '../lib/supabaseStudent';
 
 type Props = { student: StudentProfile };
@@ -114,9 +114,35 @@ function formatDate(value: string | null | undefined) {
 }
 
 export default function StudentBiodata({ student }: Props) {
-  const [record, setRecord] = useState<StudentBiodataRecord | null>(null);
+  const [record, setRecord] = useState<StudentBiodataRecord>(() => ({
+    id: Number(student.id),
+    nama: student.name,
+    nis: student.nis || null,
+    nisn: student.nisn || null,
+    tempat_lahir: null,
+    tanggal_lahir: null,
+    jenis_kelamin: student.gender || null,
+    agama: null,
+    status_dalam_keluarga: null,
+    anak_ke: null,
+    alamat: null,
+    no_hp: null,
+    asal_sekolah: null,
+    tanggal_diterima: null,
+    nama_ayah: null,
+    nama_ibu: null,
+    alamat_orang_tua: null,
+    no_hp_wali: null,
+    pekerjaan_ayah: null,
+    pekerjaan_ibu: null,
+    nama_wali: null,
+    alamat_wali: null,
+    pekerjaan_wali: null,
+    kelas: { nama: student.className, tingkat: 0 },
+  }));
   const [draft, setDraft] = useState<Partial<StudentBiodataRecord>>({});
-  const [loading, setLoading] = useState(true);
+  const [detailsReady, setDetailsReady] = useState(false);
+  const [syncing, setSyncing] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -126,17 +152,18 @@ export default function StudentBiodata({ student }: Props) {
     Object.fromEntries(allEditableFields.map(field => [field.key, source[field.key] ?? ''])) as Partial<StudentBiodataRecord>;
 
   const load = async () => {
-    setLoading(true);
+    setSyncing(true);
     setError('');
     try {
       const result = await getStudentBiodata();
       setRecord(result.student);
       setDraft(makeDraft(result.student));
+      setDetailsReady(true);
       setEditing(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Biodata belum dapat dimuat.');
+      setError(err instanceof Error ? err.message : 'Biodata lengkap belum dapat disinkronkan.');
     } finally {
-      setLoading(false);
+      setSyncing(false);
     }
   };
 
@@ -175,9 +202,6 @@ export default function StudentBiodata({ student }: Props) {
       setSaving(false);
     }
   };
-
-  if (loading) return <div className="flex min-h-48 items-center justify-center gap-2 rounded-2xl border border-[#d9e1ee] bg-white text-sm font-semibold text-slate-500"><LoaderCircle className="animate-spin" size={18}/> Memuat biodata terbaru…</div>;
-  if (!record) return <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5"><p className="text-sm text-rose-700">{error || 'Biodata belum tersedia.'}</p><button type="button" onClick={() => void load()} className="mt-3 rounded-xl bg-[#08387f] px-4 py-2.5 text-sm font-bold text-white">Coba lagi</button></section>;
 
   const inputClass = 'mt-2 w-full rounded-xl border border-[#d9e3f0] bg-[#f8faff] px-3.5 py-3 text-sm font-medium text-slate-800 outline-none transition focus:border-[#4777b7] focus:bg-white focus:ring-2 focus:ring-blue-100';
   const readRows = [
@@ -275,9 +299,14 @@ export default function StudentBiodata({ student }: Props) {
 
         <div className="border-t border-[#edf1f6] bg-[#fbfcfe] p-4 sm:px-5">
           {!editing ? (
-            <button type="button" onClick={() => { setEditing(true); setNotice(''); setError(''); }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#083f8e] px-4 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-900/10 transition hover:bg-[#1556ae]">
+            <button type="button" disabled={!detailsReady || syncing} onClick={() => { setEditing(true); setNotice(''); setError(''); }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#083f8e] px-4 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-900/10 transition hover:bg-[#1556ae] disabled:cursor-not-allowed disabled:opacity-50">
               <Pencil size={17}/> Edit Data Siswa
             </button>
+            {!detailsReady && !syncing && (
+              <button type="button" onClick={() => void load()} className="mt-3 w-full rounded-xl border border-[#d6e0ed] bg-white px-4 py-3 text-sm font-bold text-[#164b91] transition hover:bg-slate-50">
+                Coba sinkronkan biodata lengkap
+              </button>
+            )}
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <button type="button" onClick={cancelEdit} disabled={saving} className="flex items-center justify-center gap-2 rounded-xl border border-[#d6e0ed] bg-white px-3 py-3.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"><X size={17}/> Batal</button>
