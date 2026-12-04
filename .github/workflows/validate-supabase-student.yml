@@ -1,0 +1,85 @@
+name: Validate Supabase student PWA
+on:
+  push:
+    branches:
+      - supabase-student-login-exams
+      - 'fix/**'
+  pull_request:
+    branches:
+      - main
+      - supabase-student-login-exams
+    paths:
+      - 'src/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'supabase/**'
+      - '.github/workflows/deploy-supabase-students.yml'
+      - '.github/workflows/validate-supabase-student.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Install dependencies from committed lockfile
+        run: bun install --frozen-lockfile
+      - name: TypeScript validation
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Supabase endpoint smoke tests (read-only)
+        env:
+          SUPABASE_URL: https://kionzmyjgcjxbzuxacfp.supabase.co
+          SUPABASE_KEY: sb_publishable_PwXclKB1-hZ6i03NEjBRmQ_JhCPSEbt
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory_status=$(curl --silent --show-error -o /tmp/student-directory.json -w "%{http_code}" \
+            "$SUPABASE_URL/functions/v1/student-directory" -H "apikey: $SUPABASE_KEY")
+          test "$directory_status" = "410"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const payload = JSON.parse(fs.readFileSync("/tmp/student-directory.json", "utf8"));
+            if (Array.isArray(payload.students)) throw new Error("Direktori siswa masih mengekspos daftar siswa.");
+            if (!payload.error) throw new Error("Respons penonaktifan direktori tidak sesuai.");
+            console.log("Direktori siswa publik: dinonaktifkan.");
+          '
+          login_status=$(curl --silent --show-error -o /tmp/student-login-invalid.json -w "%{http_code}" \
+            -X POST "$SUPABASE_URL/functions/v1/student-login" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
+            --data '{"nisn":"bukan-nisn"}')
+          test "$login_status" = "400"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const payload = JSON.parse(fs.readFileSync("/tmp/student-login-invalid.json", "utf8"));
+            if (!payload.error) throw new Error("Respons login gagal tidak sesuai.");
+            console.log("Login dengan identitas palsu ditolak sesuai harapan.");
+          '
+          for endpoint in student-exam google-form-student; do
+            status=$(curl --silent --show-error -o "/tmp/$endpoint.json" -w "%{http_code}" \
+              -X POST "$SUPABASE_URL/functions/v1/$endpoint" \
+              -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" --data '{"action":"list"}')
+            test "$status" = "401"
+            echo "$endpoint: permintaan tanpa sesi ditolak."
+          done
+
+          profile_status=$(curl --silent --show-error -o /tmp/student-profile-unauth.json -w "%{http_code}" \
+            -X POST "$SUPABASE_URL/functions/v1/student-profile" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" --data '{"action":"get"}')
+          test "$profile_status" = "401"
+          echo "student-profile: permintaan tanpa sesi siswa ditolak."
+
+          complaint_status=$(curl --silent --show-error -o /tmp/student-complaint-unauth.json -w "%{http_code}" \
+            -X POST "$SUPABASE_URL/functions/v1/student-complaint" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" --data '{"action":"submit"}')
+          test "$complaint_status" = "401"
+          echo "student-complaint: permintaan tanpa sesi siswa ditolak."
