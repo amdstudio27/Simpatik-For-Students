@@ -1,5 +1,5 @@
 {
-  "id": "/Simpatik-for-Students/",
+  "id": "/Simpatik-For-Students/",
   "name": "SIMPATIK for Students",
   "short_name": "SIMPATIK for Students",
   "description": "Portal khusus siswa SMP Islam Al-Wasi’.",
@@ -7,8 +7,8 @@
   "background_color": "#ffffff",
   "display": "standalone",
   "orientation": "any",
-  "start_url": "/Simpatik-for-Students/",
-  "scope": "/Simpatik-for-Students/",
+  "start_url": "/Simpatik-For-Students/",
+  "scope": "/Simpatik-For-Students/",
   "icons": [
     {
       "src": "./icons/simpatik-for-students-new.png",
