@@ -1,32 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Bell, BookOpen, ClipboardCheck,
-  GraduationCap, KeyRound, LogOut, ShieldCheck, UserRound, UserSquare2,
-  Sparkles, NotebookPen, Wallet, ChartNoAxesCombined
+  GraduationCap, KeyRound, LogOut, ShieldCheck, UserRound, MoreVertical, Settings, Palette,
+  Sparkles, NotebookPen, Wallet, ChartNoAxesCombined, MessageSquareWarning
 } from 'lucide-react';
-import { browserLocalPersistence, onAuthStateChanged, setPersistence, signInAnonymously, signInWithCustomToken, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
-import { normalizeStudentNisn, studentNisnHash } from '../lib/studentLookup';
 import { getClassDisplayName } from '../lib/classes';
-import {
-  buildVerifiedStudentProfileFromDirectory,
-  validateStoredStudentSession,
-  type StudentProfile,
-} from '../lib/studentAuth';
-import { SIMPATIK_API_BASE_URL, simpatikApi } from '../lib/backendApi';
-import { RegistrationPage } from './MasterDataPage';
-import { ExamPage } from './ExamPage';
+import { loginStudent as loginWithSupabase, logoutStudent, restoreStudentSession, type StudentProfile } from '../lib/supabaseStudent';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
+import { StudentSemesterExams } from './StudentSemesterExams';
+import StudentBiodata from './StudentBiodata';
+import { StudentComplaints } from './StudentComplaints';
 
-type StudentView = 'home' | 'register' | 'login';
-type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan';
+type StudentView = 'home' | 'login';
+type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'pengaduan' | 'keamanan' | 'pengaturan' | 'tema';
 
 const menuTitles: Record<StudentMenu, string> = {
   dashboard: 'Dashboard',
   profil: 'Profil', biodata: 'Biodata Siswa', tahsin: 'Tahsin',
   'bacaan-sholat': 'Bacaan Sholat', 'ujian-semester': 'Ujian Semester',
-  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', keamanan: 'Keamanan'
+  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', pengaduan: 'Pengaduan', keamanan: 'Akun', pengaturan: 'Pengaturan', tema: 'Tema'
 };
 
 export const StudentPortalPage: React.FC = () => {
@@ -38,6 +31,33 @@ export const StudentPortalPage: React.FC = () => {
   const [studentSession, setStudentSession] = useState(false);
   const [sessionChecking, setSessionChecking] = useState(true);
   const [activeMenu, setActiveMenu] = useState<StudentMenu>('dashboard');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [moreMenuPosition, setMoreMenuPosition] = useState({ top: 0, left: 0 });
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (moreButtonRef.current?.contains(target) || moreMenuRef.current?.contains(target)) return;
+      setMoreMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [moreMenuOpen]);
+  const [studentTheme, setStudentTheme] = useState<'light' | 'dark'>(() => {
+    try { return localStorage.getItem('simpatik_student_theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('simpatik_student_theme', studentTheme); } catch { /* Penyimpanan tema opsional. */ }
+  }, [studentTheme]);
   const [examRoomId, setExamRoomId] = useState(() => new URLSearchParams(window.location.search).get('examRoom') || '');
   const enterExamRoom = (id: string) => {
     const nextUrl = new URL(window.location.href);
@@ -46,6 +66,7 @@ export const StudentPortalPage: React.FC = () => {
     nextUrl.searchParams.delete('page');
     window.history.pushState({}, '', nextUrl);
     setExamRoomId(id);
+    setActiveMenu('ujian-form');
   };
   const exitExamRoom = () => {
     const nextUrl = new URL(window.location.href);
@@ -54,14 +75,14 @@ export const StudentPortalPage: React.FC = () => {
     nextUrl.searchParams.set('student', '1');
     window.history.pushState({}, '', nextUrl);
     setExamRoomId('');
-    setActiveMenu('dashboard');
+    setActiveMenu('ujian-form');
   };
 
   useEffect(() => {
     const syncExamRoute = () => {
       const currentExamId = new URLSearchParams(window.location.search).get('examRoom') || '';
       setExamRoomId(currentExamId);
-      if (!currentExamId) setActiveMenu('dashboard');
+      setActiveMenu(currentExamId ? 'ujian-form' : 'dashboard');
     };
     window.addEventListener('popstate', syncExamRoute);
     return () => window.removeEventListener('popstate', syncExamRoute);
@@ -69,203 +90,58 @@ export const StudentPortalPage: React.FC = () => {
 
   useEffect(() => {
     let alive = true;
-    let unsubscribe = () => {};
-    const restoreSession = async () => {
-      try {
-        // Pastikan Firebase Auth memakai persistensi lokal sebelum memeriksa sesi tersimpan.
-        // Ini mempertahankan sesi siswa saat PWA ditutup/dibuka kembali.
-        await setPersistence(auth, browserLocalPersistence);
-        await auth.authStateReady();
-        if (!alive) return;
-        unsubscribe = onAuthStateChanged(auth, async user => {
-          if (!alive) return;
-          if (!user) {
-            setStudentSession(false);
-            setStudent(null);
-            setSessionChecking(false);
-            return;
-          }
-          try {
-            const saved = localStorage.getItem('simpatik_student_identity');
-            const tokenResult = user.isAnonymous ? undefined : await user.getIdTokenResult();
-            if (!alive) return;
-            const profile = validateStoredStudentSession({
-              rawJson: saved,
-              uid: user.uid,
-              isAnonymous: user.isAnonymous,
-              claims: tokenResult?.claims,
-            });
-            if (!profile) {
-              setStudentSession(false);
-              setStudent(null);
-              setSessionChecking(false);
-              return;
-            }
-            if (profile.authMode === 'firebase_directory' && typeof navigator !== 'undefined' && navigator.onLine) {
-              try {
-                const directorySnap = await getDoc(doc(db, 'studentExamDirectory', profile.id));
-                if (!alive) return;
-                const directoryData = directorySnap.exists() ? directorySnap.data() : undefined;
-                if (!directoryData || String(directoryData.status || '').toLowerCase() !== 'aktif') {
-                  localStorage.removeItem('simpatik_student_identity');
-                  setStudentSession(false);
-                  setStudent(null);
-                  setSessionChecking(false);
-                  return;
-                }
-              } catch (verifyError) {
-                console.warn('Verifikasi direktori sesi siswa dilewati:', verifyError);
-              }
-            }
-            setStudent(profile);
-            setStudentSession(true);
-            setSessionChecking(false);
-          } catch (error) {
-            console.error('Gagal memulihkan sesi siswa:', error);
-            // Jangan menghapus identitas lokal akibat gangguan token/koneksi sementara.
-            // Firebase UID tetap menjadi dasar validasi saat pemulihan dicoba kembali.
-            setStudentSession(false);
-            setStudent(null);
-            setSessionChecking(false);
-          }
-        });
-      } catch (error) {
-        console.error('Firebase belum selesai memulihkan sesi siswa:', error);
-        if (alive) setSessionChecking(false);
-      }
-    };
-    void restoreSession();
-    return () => { alive = false; unsubscribe(); };
+    void restoreStudentSession().then(restored => {
+      if (!alive) return;
+      if (restored) { setStudent(restored.student); setStudentSession(true); }
+      setSessionChecking(false);
+    }).catch(() => { if (alive) setSessionChecking(false); });
+    return () => { alive = false; };
   }, []);
 
   const loginStudent = async (event: React.FormEvent) => {
     event.preventDefault();
-    const normalizedNisn = normalizeStudentNisn(nisn);
-    if (!normalizedNisn || normalizedNisn.length > 30) {
-      setMessage('Masukkan NISN yang benar (maksimal 30 karakter).');
-      return;
-    }
-    setBusy(true);
-    setMessage('');
+    const normalizedNisn = nisn.replace(/\D/g, '');
+    if (!/^[0-9]{3,30}$/.test(normalizedNisn)) { setMessage('Masukkan NISN yang benar.'); return; }
+    setBusy(true); setMessage('');
     try {
-      const canTryBackend = Boolean(SIMPATIK_API_BASE_URL) || (typeof window !== 'undefined' && window.location.protocol.startsWith('http'));
-      if (canTryBackend) {
-        try {
-          let backendReady = Boolean(SIMPATIK_API_BASE_URL);
-          if (!backendReady) {
-            const healthResponse = await fetch(simpatikApi('/api/health'));
-            const healthType = healthResponse.headers.get('content-type') || '';
-            const healthData = healthType.includes('application/json') ? await healthResponse.json().catch(() => null) : null;
-            backendReady = Boolean(healthResponse.ok && healthData?.studentFirestoreConfigured);
-          }
-          if (backendReady) {
-            const response = await fetch(simpatikApi('/api/student-login'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ nisn: normalizedNisn })
-            });
-            const contentType = response.headers.get('content-type') || '';
-            const result = contentType.includes('application/json') ? await response.json().catch(() => null) : null;
-            if (response.ok && result?.success && result?.token && result?.student?.id && result?.student?.name && result?.student?.className) {
-              if (auth.currentUser) await signOut(auth);
-              await setPersistence(auth, browserLocalPersistence);
-              const credential = await signInWithCustomToken(auth, result.token);
-              const profile: StudentProfile = {
-                id: String(result.student.id),
-                name: String(result.student.name),
-                className: String(result.student.className),
-                nis: String(result.student.nis || ''),
-                nisn: normalizedNisn,
-                gender: String(result.student.gender || ''),
-                authMode: 'custom_token',
-                ownerUid: credential.user.uid,
-              };
-              localStorage.setItem('simpatik_student_identity', JSON.stringify(profile));
-              setStudent(profile);
-              setStudentSession(true);
-              setActiveMenu('dashboard');
-              return;
-            }
-            if (result && response.status !== 404 && response.status !== 405 && !result.fallback) {
-              throw new Error(result.message || 'Login siswa belum dapat diproses.');
-            }
-          }
-        } catch (backendError) {
-          if (backendError instanceof Error && backendError.message && !/fetch|network|json|abort/i.test(backendError.message)) {
-            throw backendError;
-          }
-        }
-      }
-
-      if (auth.currentUser && !auth.currentUser.isAnonymous) await signOut(auth);
-      await setPersistence(auth, browserLocalPersistence);
-      const currentUser = auth.currentUser ?? (await signInAnonymously(auth)).user;
-      const lookupId = await studentNisnHash(normalizedNisn);
-      const lookupSnap = await getDoc(doc(db, 'studentLoginLookup', lookupId));
-      const lookupData = lookupSnap.exists() ? lookupSnap.data() : undefined;
-      const directoryId = typeof lookupData?.studentId === 'string' ? lookupData.studentId : '';
-      const directorySnap = directoryId ? await getDoc(doc(db, 'studentExamDirectory', directoryId)) : null;
-      const profile = buildVerifiedStudentProfileFromDirectory({
-        normalizedNisn,
-        ownerUid: currentUser.uid,
-        lookupData,
-        directoryData: directorySnap?.exists() ? directorySnap.data() : undefined,
-        directoryId,
-      });
-      localStorage.setItem('simpatik_student_identity', JSON.stringify(profile));
-      setStudent(profile);
-      setStudentSession(true);
-      setActiveMenu('dashboard');
+      const result = await loginWithSupabase(normalizedNisn);
+      setStudent(result.student); setStudentSession(true); setActiveMenu('dashboard');
     } catch (error) {
-      console.error('Login siswa gagal:', error);
-      setMessage(error instanceof Error ? error.message : 'Tidak dapat masuk. Periksa koneksi internet lalu coba lagi.');
-    } finally {
-      setBusy(false);
-    }
+      setMessage(error instanceof Error ? error.message : 'Login belum berhasil. Periksa nama dan NISN.');
+    } finally { setBusy(false); }
   };
 
   const logout = () => {
-    localStorage.removeItem('simpatik_student_identity');
-    setStudent(null);
-    setStudentSession(false);
-    void signOut(auth);
+    void logoutStudent();
+    setStudent(null); setStudentSession(false); setNisn('');
   };
-
-  if (view === 'register') return (
-    <div className="min-h-screen bg-[#f7f9fb] px-3 py-5 sm:px-6">
-      <div className="mx-auto max-w-2xl">
-        <button type="button" onClick={() => setView('home')} aria-label="Kembali" className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-[#0b408f] to-[#083476] text-white shadow"><ArrowLeft size={20}/></button>
-        <RegistrationPage type="siswa" studentPortal />
-      </div>
-    </div>
-  );
 
   if (studentSession && student) {
     if (sessionChecking) return <main className="flex min-h-screen items-center justify-center bg-[#f7f9fb] p-5 text-center text-sm font-semibold text-slate-500">Memulihkan sesi siswa…</main>;
-
-  if (examRoomId) return <StudentGoogleFormExams className={student.className} nisn={student.nisn} studentId={student.id} studentName={student.name} examRoomId={examRoomId} onEnterExam={enterExamRoom} onExitExam={exitExamRoom} />;
-    const selectMenu = (id: StudentMenu) => { setActiveMenu(id); };
+    const selectMenu = (id: StudentMenu) => { setActiveMenu(id); setMoreMenuOpen(false); };
     const activeLabel = menuTitles[activeMenu];
     const renderContent = () => {
-      if (activeMenu === 'profil') return (
-        <div className="grid gap-4">
-          <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
-            <div className="flex flex-col items-center text-center">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#e3ebf7] text-[#08387f]"><UserRound size={38}/></div>
-              <h2 className="mt-3 text-xl font-black text-slate-800">{student.name}</h2>
-              <p className="mt-1 text-sm font-semibold text-[#08387f]">Kelas {getClassDisplayName(student.className) || student.className}</p>
-              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e3ebf7] px-3 py-1.5 text-xs font-bold text-[#08387f]"><span className="h-1.5 w-1.5 rounded-full bg-[#0b408f]"/> Akun Aktif</span>
-            </div>
-          </section>
-          <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm">
-            <h3 className="font-extrabold text-slate-800">Ringkasan Akun</h3>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[#f5f7fb] p-3"><p className="text-xs text-slate-500">Status</p><p className="mt-1 font-bold text-[#08387f]">Aktif</p></div>
-              <div className="rounded-xl bg-[#f5f7fb] p-3"><p className="text-xs text-slate-500">Kelas</p><p className="mt-1 font-bold text-slate-800">{student.className}</p></div>
-            </div>
-          </section>
-        </div>
+      if (activeMenu === 'pengaturan') return (
+        <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
+          <h2 className="text-base font-extrabold text-slate-800">Pengaturan</h2>
+          <p className="mt-1 text-xs text-slate-500">Atur akun dan tampilan aplikasi siswa.</p>
+          <div className="mt-4 grid gap-3">
+            <button type="button" onClick={() => selectMenu('keamanan')} className="flex min-h-12 items-center gap-3 rounded-xl border border-[#d9e1ee] px-4 text-left text-sm font-bold text-slate-800"><ShieldCheck size={19} className="text-[#08387f]"/> Akun <ArrowRight size={17} className="ml-auto"/></button>
+            <button type="button" onClick={() => selectMenu('tema')} className="flex min-h-12 items-center gap-3 rounded-xl border border-[#d9e1ee] px-4 text-left text-sm font-bold text-slate-800"><Palette size={19} className="text-[#08387f]"/> Tema <ArrowRight size={17} className="ml-auto"/></button>
+          </div>
+        </section>
       );
+      if (activeMenu === 'tema') return (
+        <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
+          <h2 className="text-base font-extrabold text-slate-800">Tema Aplikasi</h2>
+          <p className="mt-1 text-xs text-slate-500">Pilih tampilan yang nyaman digunakan.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {([{id:'light',label:'Terang'},{id:'dark',label:'Gelap'}] as const).map(item => <button key={item.id} type="button" onClick={() => setStudentTheme(item.id)} aria-pressed={studentTheme === item.id} className={'min-h-20 rounded-xl border p-3 text-sm font-extrabold '+(studentTheme === item.id ? 'border-[#08387f] bg-[#e3ebf7] text-[#08387f] ring-2 ring-[#08387f]/20' : 'border-[#d9e1ee] bg-white text-slate-600')}><span className="mb-2 block text-xl">{item.id === 'light' ? '☀️' : '🌙'}</span>{item.label}</button>)}
+          </div>
+        </section>
+      );
+      if (activeMenu === 'profil') return <StudentBiodata student={student} />;
+      if (activeMenu === 'pengaduan') return <StudentComplaints />;
       if (activeMenu === 'biodata') return (
         <section className="rounded-2xl border border-[#d9e1ee] bg-white p-4 shadow-sm sm:p-5">
           <h2 className="mb-4 font-extrabold text-slate-800">Identitas Siswa</h2>
@@ -283,11 +159,11 @@ export const StudentPortalPage: React.FC = () => {
           <p className="mt-2 max-w-sm text-sm text-slate-500">Materi {activeLabel.toLowerCase()} sedang disiapkan.</p>
         </section>
       );
-      if (activeMenu === 'ujian-form') return <StudentGoogleFormExams className={student.className} nisn={student.nisn} studentId={student.id} studentName={student.name} onEnterExam={enterExamRoom} onExitExam={exitExamRoom} />;
+      if (activeMenu === 'ujian-form') return <StudentGoogleFormExams className={student.className} nisn={student.nisn} studentId={student.id} studentName={student.name} examRoomId={examRoomId || undefined} onEnterExam={enterExamRoom} onExitExam={exitExamRoom} />;
       if (activeMenu === 'ujian-semester' || activeMenu === 'ujian-sekolah') return (
         <section className="rounded-2xl border border-[#d9e1ee] bg-white p-3 shadow-sm sm:p-5">
           <div className="mb-4"><h2 className="font-extrabold text-slate-800">{activeLabel}</h2><p className="mt-1 text-xs text-slate-500">Pilih ujian yang tersedia untuk kelas {student.className}.</p></div>
-          <ExamPage studentMode />
+          <StudentSemesterExams studentId={student.id} />
         </section>
       );
       if (activeMenu === 'dashboard') return null;
@@ -301,18 +177,34 @@ export const StudentPortalPage: React.FC = () => {
     };
 
     return (
-      <main className="min-h-screen bg-[#f7f9fb]">
+      <main className={'min-h-screen bg-[#f7f9fb] '+(studentTheme === 'dark' ? 'student-theme-dark' : '')}>
+        <style>{`.student-theme-dark{background:#101827!important;color:#e5e7eb}.student-theme-dark .bg-white{background:#1e293b!important}.student-theme-dark .text-slate-800{color:#e5e7eb!important}.student-theme-dark .text-slate-500{color:#a8b4c5!important}.student-theme-dark .border-\\[\\#d9e1ee\\]{border-color:#334155!important}.student-theme-dark .bg-\\[\\#f7f9fb\\]{background:#101827!important}.student-theme-dark nav{background:rgba(30,41,59,.96)!important;border-color:#334155!important}.student-theme-dark .bg-\\[\\#f5f7fb\\]{background:#263449!important}`}</style>
         <div className="mx-auto max-w-7xl px-3 py-4 sm:px-5 sm:py-6">
           {activeMenu === 'dashboard' ? (
             <>
-              <header className="relative mb-5 flex h-12 items-center justify-between px-1">
+              <header className="relative z-[100] mb-5 flex h-12 items-center justify-between overflow-visible px-1">
                 <img src={`${import.meta.env.BASE_URL}logo-alwasi.png`} alt="Logo SMP Islam Al-Wasi’" className="h-10 w-10 object-contain"/>
                 <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-extrabold text-[#08387f]">Home</h1>
-                <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
-                  <Bell size={23} strokeWidth={2}/>
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
-                </button>
+                <div className="relative z-[101] flex items-center gap-1">
+                  <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
+                    <Bell size={23} strokeWidth={2}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
+                  </button>
+                  <button ref={moreButtonRef} type="button" aria-label="Menu lainnya" title="Menu lainnya" aria-expanded={moreMenuOpen} onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const menuWidth = Math.min(192, window.innerWidth - 16);
+                    setMoreMenuPosition({ top: rect.bottom + 8, left: Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)) });
+                    setMoreMenuOpen(value => !value);
+                  }} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f] hover:bg-[#e3ebf7]"><MoreVertical size={23}/></button>
+                </div>
               </header>
+              {moreMenuOpen && createPortal(
+                <div ref={moreMenuRef} role="menu" aria-label="Menu lainnya" style={{ position: 'fixed', top: moreMenuPosition.top, left: moreMenuPosition.left, zIndex: 2147483647, width: 'min(192px, calc(100vw - 16px))' }} className="overflow-hidden rounded-xl border border-[#d9e1ee] bg-white py-1 text-left shadow-2xl">
+                  <button type="button" role="menuitem" onClick={() => selectMenu('pengaturan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Settings size={17}/> Pengaturan</button>
+                  <button type="button" role="menuitem" onClick={() => selectMenu('keamanan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><ShieldCheck size={17}/> Akun</button>
+                  <button type="button" role="menuitem" onClick={() => selectMenu('tema')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Palette size={17}/> Tema</button>
+                </div>,
+                document.body
+              )}
               <section className="mb-4 px-1">
                 <p className="text-xs font-semibold text-slate-800">Assalamu'alaikum</p>
                 <h2 className="text-[25px] font-extrabold leading-tight tracking-tight text-slate-800">{student.name}</h2>
@@ -349,6 +241,13 @@ export const StudentPortalPage: React.FC = () => {
               <ClipboardCheck size={29} className="shrink-0 text-[#164080]"/>
               <span className="flex-1 text-base font-extrabold">Lihat dan kerjakan Ujian</span>
               <ArrowRight size={27} className="shrink-0 text-[#164080]"/>
+            </button>
+          )}
+          {activeMenu === 'dashboard' && (
+            <button type="button" onClick={() => selectMenu('pengaduan')} className="mb-5 flex min-h-[64px] w-full items-center gap-3 rounded-[22px] border border-blue-200 bg-white px-4 text-left text-slate-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50">
+              <MessageSquareWarning size={27} className="shrink-0 text-[#164080]"/>
+              <span className="flex-1"><span className="block text-base font-extrabold">Pengaduan</span><span className="mt-0.5 block text-xs font-medium text-slate-500">Sampaikan laporan secara rahasia</span></span>
+              <ArrowRight size={25} className="shrink-0 text-[#164080]"/>
             </button>
           )}
           {activeMenu === 'dashboard' && (
@@ -435,9 +334,6 @@ export const StudentPortalPage: React.FC = () => {
 
         {view === 'home' && (
           <div className="mt-7 grid w-full gap-3">
-            <button type="button" onClick={() => { setMessage(''); setView('register'); }} className="flex w-full items-center justify-center gap-3 rounded-2xl border border-white/80 bg-[#e8eff9] px-5 py-4 text-sm font-extrabold text-[#08387f] shadow-md transition hover:bg-white">
-              <UserRound size={20}/> Mendaftar
-            </button>
             <button type="button" onClick={() => { setMessage(''); setView('login'); }} className="flex w-full items-center justify-center gap-3 rounded-2xl border border-[#a6c2eb] bg-[#08387f] px-5 py-4 text-sm font-extrabold text-white shadow-md transition hover:bg-[#1857b6]">
               <KeyRound size={20}/> Masuk dengan NISN
             </button>
@@ -448,13 +344,13 @@ export const StudentPortalPage: React.FC = () => {
           <div className="mt-7 w-full rounded-3xl border border-[#c4d5ef] bg-white p-5 text-left text-slate-800 shadow-[0_16px_40px_rgba(3,24,66,0.22)] sm:p-6">
             <button type="button" onClick={() => { setMessage(''); setView('home'); }} aria-label="Kembali" className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-[#e8eff9] text-[#08387f]"><ArrowLeft size={18}/></button>
             <h2 className="text-lg font-extrabold text-[#08387f]">Masuk SIMPATIK</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-600">Masukkan NISN yang telah terdaftar dan disetujui admin.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">Masukkan NISN yang terdaftar untuk memverifikasi akun siswa.</p>
             <form onSubmit={loginStudent} className="mt-4 grid gap-3">
               <label className="grid gap-1.5 text-sm font-bold text-[#08387f]">NISN
-                <input value={nisn} onChange={e => setNisn(e.target.value.slice(0,30))} maxLength={30} required placeholder="Masukkan NISN" className="w-full rounded-xl border border-white/60 bg-white px-4 py-3 text-base font-semibold text-slate-800 outline-none placeholder:text-slate-400 focus:border-cyan-200 focus:ring-2 focus:ring-cyan-200/50"/>
+                <input value={nisn} onChange={e => setNisn(e.target.value.replace(/\D/g,'').slice(0,30))} inputMode="numeric" maxLength={30} required placeholder="Masukkan NISN" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-semibold text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/>
               </label>
-              {message && <p role="status" className="rounded-xl border border-amber-200/50 bg-amber-100/15 p-3 text-xs leading-5 text-amber-50">{message}</p>}
-              <button type="submit" disabled={busy} className="mt-1 rounded-xl bg-[#08387f] px-4 py-3.5 font-extrabold text-white shadow-md transition hover:bg-[#1857b6] disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Memeriksa NISN…' : 'Masuk'}</button>
+              {message && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">{message}</p>}
+              <button type="submit" disabled={busy||nisn.trim().length<3} className="mt-1 rounded-xl bg-[#08387f] px-4 py-3.5 font-extrabold text-white shadow-md transition hover:bg-[#1857b6] disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Memverifikasi…' : 'Masuk'}</button>
             </form>
             <p className="mt-4 text-center text-[11px] font-medium text-slate-500">Sesi perangkat tetap tersimpan setelah login berhasil.</p>
           </div>
