@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Bell, BookOpen, ClipboardCheck,
   GraduationCap, KeyRound, LogOut, ShieldCheck, UserRound, UserSquare2,
-  Sparkles, NotebookPen, Wallet, ChartNoAxesCombined
+  Sparkles, NotebookPen, Wallet, ChartNoAxesCombined, MoreVertical, Settings, Palette
 } from 'lucide-react';
 import { browserLocalPersistence, onAuthStateChanged, setPersistence, signInAnonymously, signInWithCustomToken, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
@@ -20,13 +20,13 @@ import { ExamPage } from './ExamPage';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
 
 type StudentView = 'home' | 'register' | 'login';
-type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan';
+type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan' | 'pengaturan' | 'tema';
 
 const menuTitles: Record<StudentMenu, string> = {
   dashboard: 'Dashboard',
   profil: 'Profil', biodata: 'Biodata Siswa', tahsin: 'Tahsin',
   'bacaan-sholat': 'Bacaan Sholat', 'ujian-semester': 'Ujian Semester',
-  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', keamanan: 'Keamanan'
+  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', keamanan: 'Akun', pengaturan: 'Pengaturan', tema: 'Tema'
 };
 
 export const StudentPortalPage: React.FC = () => {
@@ -38,6 +38,13 @@ export const StudentPortalPage: React.FC = () => {
   const [studentSession, setStudentSession] = useState(false);
   const [sessionChecking, setSessionChecking] = useState(true);
   const [activeMenu, setActiveMenu] = useState<StudentMenu>('dashboard');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [studentTheme, setStudentTheme] = useState<'light' | 'dark'>(() => {
+    try { return localStorage.getItem('simpatik_student_theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('simpatik_student_theme', studentTheme); } catch { /* Penyimpanan tema opsional. */ }
+  }, [studentTheme]);
   const [examRoomId, setExamRoomId] = useState(() => new URLSearchParams(window.location.search).get('examRoom') || '');
   const enterExamRoom = (id: string) => {
     const nextUrl = new URL(window.location.href);
@@ -244,7 +251,7 @@ export const StudentPortalPage: React.FC = () => {
     if (sessionChecking) return <main className="flex min-h-screen items-center justify-center bg-[#f7f9fb] p-5 text-center text-sm font-semibold text-slate-500">Memulihkan sesi siswa…</main>;
 
   if (examRoomId) return <StudentGoogleFormExams className={student.className} nisn={student.nisn} studentId={student.id} studentName={student.name} examRoomId={examRoomId} onEnterExam={enterExamRoom} onExitExam={exitExamRoom} />;
-    const selectMenu = (id: StudentMenu) => { setActiveMenu(id); };
+    const selectMenu = (id: StudentMenu) => { setActiveMenu(id); setMoreMenuOpen(false); };
     const activeLabel = menuTitles[activeMenu];
     const renderContent = () => {
       if (activeMenu === 'profil') return (
@@ -290,6 +297,28 @@ export const StudentPortalPage: React.FC = () => {
           <ExamPage studentMode />
         </section>
       );
+      if (activeMenu === 'pengaturan') return (
+        <section className="space-y-3">
+          <div className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
+            <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#e3ebf7] text-[#08387f]"><Settings size={22}/></span><div><h2 className="font-extrabold text-slate-800">Pengaturan aplikasi</h2><p className="mt-0.5 text-xs text-slate-500">Atur akun dan tampilan SIMPATIK for Students.</p></div></div>
+          </div>
+          <button type="button" onClick={() => selectMenu('keamanan')} className="flex w-full items-center gap-3 rounded-2xl border border-[#d9e1ee] bg-white p-4 text-left shadow-sm transition hover:bg-[#f8fafc]"><UserRound size={21} className="text-[#08387f]"/><span className="min-w-0 flex-1"><span className="block text-sm font-extrabold text-slate-800">Akun</span><span className="mt-0.5 block text-xs text-slate-500">Informasi akun dan keluar dari perangkat ini.</span></span><ArrowRight size={18} className="text-slate-400"/></button>
+          <button type="button" onClick={() => selectMenu('tema')} className="flex w-full items-center gap-3 rounded-2xl border border-[#d9e1ee] bg-white p-4 text-left shadow-sm transition hover:bg-[#f8fafc]"><Palette size={21} className="text-[#08387f]"/><span className="min-w-0 flex-1"><span className="block text-sm font-extrabold text-slate-800">Tema</span><span className="mt-0.5 block text-xs text-slate-500">Pilih tampilan terang atau gelap.</span></span><ArrowRight size={18} className="text-slate-400"/></button>
+        </section>
+      );
+      if (activeMenu === 'tema') return (
+        <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
+          <h2 className="font-extrabold text-slate-800">Pilih Tema</h2><p className="mt-1 text-xs leading-5 text-slate-500">Tema akan disimpan pada perangkat ini.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {([{id:'light',label:'Terang',desc:'Tampilan cerah',sample:'bg-white border-slate-200',dot:'bg-[#dbeafe]'}, {id:'dark',label:'Gelap',desc:'Nyaman di tempat redup',sample:'bg-slate-900 border-slate-700',dot:'bg-slate-600'}] as const).map(option => (
+              <button key={option.id} type="button" onClick={() => setStudentTheme(option.id)} aria-pressed={studentTheme === option.id} className={`rounded-2xl border-2 p-3 text-left transition ${studentTheme === option.id ? 'border-[#0b408f] ring-2 ring-[#0b408f]/15' : 'border-slate-200'}`}>
+                <span className={`mb-3 flex h-16 items-end gap-1 rounded-xl border p-2 ${option.sample}`}><span className={`h-7 w-5 rounded-md ${option.dot}`}/><span className={`h-10 flex-1 rounded-md ${option.id === 'dark' ? 'bg-slate-700' : 'bg-slate-100'}`}/></span>
+                <span className="block text-sm font-extrabold text-slate-800">{option.label}{studentTheme === option.id ? ' · Aktif' : ''}</span><span className="mt-1 block text-[11px] text-slate-500">{option.desc}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      );
       if (activeMenu === 'dashboard') return null;
       return (
         <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
@@ -301,17 +330,39 @@ export const StudentPortalPage: React.FC = () => {
     };
 
     return (
-      <main className="min-h-screen bg-[#f7f9fb]">
+      <main className={`min-h-screen bg-[#f7f9fb] ${studentTheme === 'dark' ? 'student-theme-dark' : ''}`}>
+        <style>{`
+          main.student-theme-dark { background-color: #0b1220 !important; color: #e2e8f0; }
+          main.student-theme-dark .bg-white, main.student-theme-dark .bg-white\/95 { background-color: #172033 !important; }
+          main.student-theme-dark .bg-\[\#f7f9fb\], main.student-theme-dark .bg-\[\#f5f7fb\], main.student-theme-dark .bg-slate-50 { background-color: #111b2e !important; }
+          main.student-theme-dark .bg-\[\#d0ddf1\] { background-color: #233654 !important; }
+          main.student-theme-dark .bg-\[\#e3ebf7\] { background-color: #233b61 !important; }
+          main.student-theme-dark .text-slate-800, main.student-theme-dark .text-slate-700 { color: #e2e8f0 !important; }
+          main.student-theme-dark .text-slate-600, main.student-theme-dark .text-slate-500, main.student-theme-dark .text-slate-400 { color: #a7b4c8 !important; }
+          main.student-theme-dark .text-\[\#08387f\] { color: #b9d3ff !important; }
+          main.student-theme-dark .border-slate-100, main.student-theme-dark .border-slate-200, main.student-theme-dark .border-\[\#d9e1ee\], main.student-theme-dark .border-\[\#b7cbe8\] { border-color: #334155 !important; }
+          main.student-theme-dark nav[aria-label=\"Menu utama siswa\"] { background-color: rgba(23,32,51,.96) !important; border-color: #334155 !important; }
+        `}</style>
         <div className="mx-auto max-w-7xl px-3 py-4 sm:px-5 sm:py-6">
           {activeMenu === 'dashboard' ? (
             <>
               <header className="relative mb-5 flex h-12 items-center justify-between px-1">
                 <img src={`${import.meta.env.BASE_URL}logo-alwasi.png`} alt="Logo SMP Islam Al-Wasi’" className="h-10 w-10 object-contain"/>
                 <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-extrabold text-[#08387f]">Home</h1>
-                <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
-                  <Bell size={23} strokeWidth={2}/>
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
-                </button>
+                <div className="relative flex items-center gap-1">
+                  <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
+                    <Bell size={23} strokeWidth={2}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
+                  </button>
+                  <button type="button" aria-label="Menu lainnya" title="Menu lainnya" aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen(value => !value)} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f] transition hover:bg-[#e3ebf7]"><MoreVertical size={23}/></button>
+                  {moreMenuOpen && <>
+                    <button type="button" aria-label="Tutup menu" onClick={() => setMoreMenuOpen(false)} className="fixed inset-0 z-40 cursor-default"/>
+                    <div className="absolute right-0 top-11 z-50 w-48 rounded-2xl border border-[#d9e1ee] bg-white p-2 text-slate-700 shadow-xl">
+                      <button type="button" onClick={() => selectMenu('pengaturan')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 transition hover:bg-[#f2f5fa]"><Settings size={17}/>Pengaturan</button>
+                      <button type="button" onClick={() => selectMenu('keamanan')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 transition hover:bg-[#f2f5fa]"><UserRound size={17}/>Akun</button>
+                      <button type="button" onClick={() => selectMenu('tema')} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 transition hover:bg-[#f2f5fa]"><Palette size={17}/>Tema</button>
+                    </div>
+                  </>}
+                </div>
               </header>
               <section className="mb-4 px-1">
                 <p className="text-xs font-semibold text-slate-800">Assalamu'alaikum</p>
