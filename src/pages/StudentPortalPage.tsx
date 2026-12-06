@@ -161,15 +161,15 @@ export const StudentPortalPage: React.FC = () => {
         <div className="mx-auto max-w-7xl px-3 py-4 sm:px-5 sm:py-6">
           {activeMenu === 'dashboard' ? (
             <>
-              <header className="relative mb-5 flex h-12 items-center justify-between px-1">
+              <header className="relative z-[100] mb-5 flex h-12 items-center justify-between overflow-visible px-1">
                 <img src={`${import.meta.env.BASE_URL}logo-alwasi.png`} alt="Logo SMP Islam Al-Wasi’" className="h-10 w-10 object-contain"/>
                 <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-extrabold text-[#08387f]">Home</h1>
-                <div className="relative flex items-center gap-1">
+                <div className="relative z-[101] flex items-center gap-1">
                   <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
                     <Bell size={23} strokeWidth={2}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
                   </button>
                   <button type="button" aria-label="Menu lainnya" title="Menu lainnya" aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen(value => !value)} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f] hover:bg-[#e3ebf7]"><MoreVertical size={23}/></button>
-                  {moreMenuOpen && <div className="absolute right-0 top-12 z-[70] w-48 overflow-hidden rounded-xl border border-[#d9e1ee] bg-white py-1 text-left shadow-xl">
+                  {moreMenuOpen && <div className="absolute right-0 top-12 z-[9999] w-48 overflow-hidden rounded-xl border border-[#d9e1ee] bg-white py-1 text-left shadow-xl">
                     <button type="button" onClick={() => selectMenu('pengaturan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Settings size={17}/> Pengaturan</button>
                     <button type="button" onClick={() => selectMenu('keamanan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><ShieldCheck size={17}/> Akun</button>
                     <button type="button" onClick={() => selectMenu('tema')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Palette size={17}/> Tema</button>
