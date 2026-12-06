@@ -20,13 +20,13 @@ import { ExamPage } from './ExamPage';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
 
 type StudentView = 'home' | 'register' | 'login';
-type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan';
+type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan' | 'notifikasi';
 
 const menuTitles: Record<StudentMenu, string> = {
   dashboard: 'Dashboard',
   profil: 'Profil', biodata: 'Biodata Siswa', tahsin: 'Tahsin',
   'bacaan-sholat': 'Bacaan Sholat', 'ujian-semester': 'Ujian Semester',
-  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', keamanan: 'Keamanan'
+  'ujian-sekolah': 'Ujian Sekolah', 'ujian-form': 'Ujian', keamanan: 'Keamanan', notifikasi: 'Notifikasi'
 };
 
 export const StudentPortalPage: React.FC = () => {
@@ -290,6 +290,13 @@ export const StudentPortalPage: React.FC = () => {
           <ExamPage studentMode />
         </section>
       );
+      if (activeMenu === 'notifikasi') return (
+        <section className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-[#d9e1ee] bg-white px-6 py-10 text-center shadow-sm">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e3ebf7] text-[#08387f]"><Bell size={30}/></div>
+          <h2 className="mt-4 text-lg font-black text-slate-800">Belum ada notifikasi</h2>
+          <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">Pengumuman dan informasi terbaru dari sekolah akan ditampilkan di halaman ini.</p>
+        </section>
+      );
       if (activeMenu === 'dashboard') return null;
       return (
         <section className="rounded-2xl border border-[#d9e1ee] bg-white p-5 shadow-sm">
@@ -308,7 +315,7 @@ export const StudentPortalPage: React.FC = () => {
               <header className="relative mb-5 flex h-12 items-center justify-between px-1">
                 <img src={`${import.meta.env.BASE_URL}logo-alwasi.png`} alt="Logo SMP Islam Al-Wasi’" className="h-10 w-10 object-contain"/>
                 <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-extrabold text-[#08387f]">Home</h1>
-                <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
+                <button type="button" onClick={() => setActiveMenu('notifikasi')} aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
                   <Bell size={23} strokeWidth={2}/>
                   <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
                 </button>
@@ -321,7 +328,7 @@ export const StudentPortalPage: React.FC = () => {
           ) : (
             <div className="mb-3 flex items-center justify-between gap-3 px-1">
               <div className="min-w-0"><p className="truncate text-sm font-extrabold text-slate-800 sm:text-base">{student.name}</p><p className="text-[11px] font-medium text-slate-500">Kelas {student.className}</p></div>
-              <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d9e1ee] bg-white text-[#08387f] shadow-sm"><Bell size={19}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/></button>
+              <button type="button" onClick={() => setActiveMenu('notifikasi')} aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d9e1ee] bg-white text-[#08387f] shadow-sm"><Bell size={19}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/></button>
             </div>
           )}
           {activeMenu === 'dashboard' && (
