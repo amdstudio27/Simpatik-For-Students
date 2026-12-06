@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Bell, BookOpen, ClipboardCheck,
   GraduationCap, KeyRound, LogOut, ShieldCheck, UserRound, MoreVertical, Settings, Palette,
@@ -31,6 +32,26 @@ export const StudentPortalPage: React.FC = () => {
   const [sessionChecking, setSessionChecking] = useState(true);
   const [activeMenu, setActiveMenu] = useState<StudentMenu>('dashboard');
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [moreMenuPosition, setMoreMenuPosition] = useState({ top: 0, left: 0 });
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (moreButtonRef.current?.contains(target) || moreMenuRef.current?.contains(target)) return;
+      setMoreMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [moreMenuOpen]);
   const [studentTheme, setStudentTheme] = useState<'light' | 'dark'>(() => {
     try { return localStorage.getItem('simpatik_student_theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
@@ -168,14 +189,22 @@ export const StudentPortalPage: React.FC = () => {
                   <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
                     <Bell size={23} strokeWidth={2}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
                   </button>
-                  <button type="button" aria-label="Menu lainnya" title="Menu lainnya" aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen(value => !value)} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f] hover:bg-[#e3ebf7]"><MoreVertical size={23}/></button>
-                  {moreMenuOpen && <div className="absolute right-0 top-12 z-[9999] w-48 overflow-hidden rounded-xl border border-[#d9e1ee] bg-white py-1 text-left shadow-xl">
-                    <button type="button" onClick={() => selectMenu('pengaturan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Settings size={17}/> Pengaturan</button>
-                    <button type="button" onClick={() => selectMenu('keamanan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><ShieldCheck size={17}/> Akun</button>
-                    <button type="button" onClick={() => selectMenu('tema')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Palette size={17}/> Tema</button>
-                  </div>}
+                  <button ref={moreButtonRef} type="button" aria-label="Menu lainnya" title="Menu lainnya" aria-expanded={moreMenuOpen} onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const menuWidth = Math.min(192, window.innerWidth - 16);
+                    setMoreMenuPosition({ top: rect.bottom + 8, left: Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)) });
+                    setMoreMenuOpen(value => !value);
+                  }} className="flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f] hover:bg-[#e3ebf7]"><MoreVertical size={23}/></button>
                 </div>
               </header>
+              {moreMenuOpen && createPortal(
+                <div ref={moreMenuRef} role="menu" aria-label="Menu lainnya" style={{ position: 'fixed', top: moreMenuPosition.top, left: moreMenuPosition.left, zIndex: 2147483647, width: 'min(192px, calc(100vw - 16px))' }} className="overflow-hidden rounded-xl border border-[#d9e1ee] bg-white py-1 text-left shadow-2xl">
+                  <button type="button" role="menuitem" onClick={() => selectMenu('pengaturan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Settings size={17}/> Pengaturan</button>
+                  <button type="button" role="menuitem" onClick={() => selectMenu('keamanan')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><ShieldCheck size={17}/> Akun</button>
+                  <button type="button" role="menuitem" onClick={() => selectMenu('tema')} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"><Palette size={17}/> Tema</button>
+                </div>,
+                document.body
+              )}
               <section className="mb-4 px-1">
                 <p className="text-xs font-semibold text-slate-800">Assalamu'alaikum</p>
                 <h2 className="text-[25px] font-extrabold leading-tight tracking-tight text-slate-800">{student.name}</h2>
