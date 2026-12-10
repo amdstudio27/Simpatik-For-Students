@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { collection, doc, getDoc, onSnapshot, query, setDoc, updateDoc, serverTimestamp, where } from 'firebase/firestore';
-import { CalendarDays, CheckCircle2, CircleAlert, ClipboardList, Clock3, FileText, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Ban, CalendarDays, CheckCircle2, CircleAlert, ClipboardList, Clock3, FileText, RefreshCw, ShieldAlert } from 'lucide-react';
 import { auth, db } from '../firebase/config';
 import { getClassLevel } from '../lib/classes';
 
