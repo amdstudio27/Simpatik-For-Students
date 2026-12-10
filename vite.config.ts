@@ -11,6 +11,7 @@ export default defineConfig(() => ({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: { importScripts: ['./push-events.js'] },
       manifest: false,
       includeAssets: [
         'icons/simpatik-for-students.svg',

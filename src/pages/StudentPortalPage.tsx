@@ -18,6 +18,7 @@ import { SIMPATIK_API_BASE_URL, simpatikApi } from '../lib/backendApi';
 import { RegistrationPage } from './MasterDataPage';
 import { ExamPage } from './ExamPage';
 import { StudentGoogleFormExams } from './StudentGoogleFormExams';
+import { enablePushNotifications } from '../lib/pushNotifications';
 
 type StudentView = 'home' | 'register' | 'login';
 type StudentMenu = 'dashboard' | 'profil' | 'biodata' | 'tahsin' | 'bacaan-sholat' | 'ujian-semester' | 'ujian-sekolah' | 'ujian-form' | 'keamanan';
@@ -38,6 +39,7 @@ export const StudentPortalPage: React.FC = () => {
   const [studentSession, setStudentSession] = useState(false);
   const [sessionChecking, setSessionChecking] = useState(true);
   const [activeMenu, setActiveMenu] = useState<StudentMenu>('dashboard');
+  const [notificationBusy, setNotificationBusy] = useState(false);
   const [examRoomId, setExamRoomId] = useState(() => new URLSearchParams(window.location.search).get('examRoom') || '');
   const enterExamRoom = (id: string) => {
     const nextUrl = new URL(window.location.href);
@@ -46,6 +48,18 @@ export const StudentPortalPage: React.FC = () => {
     nextUrl.searchParams.delete('page');
     window.history.pushState({}, '', nextUrl);
     setExamRoomId(id);
+  };
+  const activateNotifications = async () => {
+    if (notificationBusy) return;
+    setNotificationBusy(true);
+    try {
+      await enablePushNotifications();
+      window.alert('Notifikasi pengumuman aktif pada perangkat ini.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Notifikasi belum dapat diaktifkan.');
+    } finally {
+      setNotificationBusy(false);
+    }
   };
   const exitExamRoom = () => {
     const nextUrl = new URL(window.location.href);
@@ -308,7 +322,7 @@ export const StudentPortalPage: React.FC = () => {
               <header className="relative mb-5 flex h-12 items-center justify-between px-1">
                 <img src={`${import.meta.env.BASE_URL}logo-alwasi.png`} alt="Logo SMP Islam Al-Wasi’" className="h-10 w-10 object-contain"/>
                 <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-extrabold text-[#08387f]">Home</h1>
-                <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f]">
+                <button type="button" onClick={() => void activateNotifications()} disabled={notificationBusy} aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#08387f] disabled:opacity-50">
                   <Bell size={23} strokeWidth={2}/>
                   <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/>
                 </button>
@@ -321,7 +335,7 @@ export const StudentPortalPage: React.FC = () => {
           ) : (
             <div className="mb-3 flex items-center justify-between gap-3 px-1">
               <div className="min-w-0"><p className="truncate text-sm font-extrabold text-slate-800 sm:text-base">{student.name}</p><p className="text-[11px] font-medium text-slate-500">Kelas {student.className}</p></div>
-              <button type="button" aria-label="Notifikasi" title="Notifikasi" className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d9e1ee] bg-white text-[#08387f] shadow-sm"><Bell size={19}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/></button>
+              <button type="button" onClick={() => void activateNotifications()} disabled={notificationBusy} aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi" className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d9e1ee] bg-white text-[#08387f] shadow-sm disabled:opacity-50"><Bell size={19}/><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"/></button>
             </div>
           )}
           {activeMenu === 'dashboard' && (
