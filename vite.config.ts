@@ -20,6 +20,7 @@ export default defineConfig(() => ({
       ],
       workbox: {
         cacheId: 'simpatik-students-ujian-v2',
+        importScripts: ['./push-events.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff,woff2}'],
       },
